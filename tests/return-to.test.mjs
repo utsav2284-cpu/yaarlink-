@@ -72,3 +72,42 @@ test("buildAuthPath keeps only safe returnTo and known roles", () => {
   assert.equal(buildAuthPath("/login", { returnTo: "//evil.example", role: "admin" }), "/login");
   assert.equal(buildAuthPath("/signup", { returnTo: "/dashboard" }), "/signup");
 });
+
+/* ---------------------------------------------------------------------------
+ * Additional coverage added during the security audit: the classic
+ * post-login redirect-takeover shapes, plus the fallback and length edges.
+ * The original assertions above are kept unchanged.
+ * ------------------------------------------------------------------------- */
+
+const AUDIT_BYPASSES = [
+  "//evil.com",
+  "https://evil.com",
+  "http://evil.com",
+  "/\\evil.com",
+  "\\\\evil.com",
+  "/%2f%2fevil.com",
+  "%2f%2fevil.com",
+  "/%252f%252fevil.com",
+  "//\\evil.com",
+  "/  java\nscript:1",
+  "javascript:alert(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "/\t/evil.com",
+  "//evil.com/../dashboard",
+  "/dashboard\nLocation: https://evil.com",
+];
+
+test("audit: post-login redirects can never leave the site", () => {
+  for (const value of AUDIT_BYPASSES) {
+    assert.equal(safeReturnTo(value), DEFAULT_RETURN_TO, `unsafe redirect accepted: ${JSON.stringify(value)}`);
+  }
+});
+
+test("audit: an explicit fallback is honoured for email links", () => {
+  assert.equal(safeReturnTo("//evil.com", ""), "");
+  assert.equal(safeReturnTo("/dashboard", ""), "/dashboard");
+});
+
+test("audit: over-long values fall back instead of being truncated", () => {
+  assert.equal(safeReturnTo(`/${"a".repeat(2000)}`), DEFAULT_RETURN_TO);
+});
