@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Logo } from "./Navbar";
+import { Logo } from "./Logo";
 import { useLang } from "@/frontend/i18n";
 import { SITE, callLink, gmailComposeLink, instagramLink, mailtoLink, splitSiteDomain, whatsappLink } from "@/config/site";
 import ContactLink from "./ContactLink";
