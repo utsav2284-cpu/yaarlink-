@@ -340,7 +340,10 @@ function NavigationBody({
   const contactItem: NavItemData = { href: "/contact", labelKey: "nav.contact", icon: "account" };
 
   return (
-    <div id={id} className={mobile ? "px-4 pb-6" : "px-2 pb-4"}>
+    <div
+      id={id}
+      className={mobile ? "flex min-h-full flex-col px-4 pb-0" : "px-2 pb-4"}
+    >
       {user ? (
         <ProfileCard user={user} expanded={expanded} status={status} onNavigate={onNavigate} />
       ) : (
@@ -463,7 +466,13 @@ function NavigationBody({
         </select>
       </div>
 
-      <div className="mt-3 grid gap-2">
+      <div
+        className={
+          mobile && (user || status !== "error")
+            ? "sidebar-account-actions sticky bottom-0 z-10 -mx-4 mt-auto grid gap-2 border-t border-paper/15 bg-ink/95 px-4 pb-3 pt-3 backdrop-blur-xl"
+            : "mt-3 grid gap-2"
+        }
+      >
         {user ? (
           <button
             type="button"
@@ -881,7 +890,10 @@ export default function Sidebar() {
                 <Icon name="close" className="h-5 w-5" />
               </button>
             </div>
-            <div className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            <div
+              data-sidebar-mobile-main
+              className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+            >
               {navigationBody(true)}
             </div>
           </aside>

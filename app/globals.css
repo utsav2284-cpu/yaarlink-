@@ -208,9 +208,14 @@ h1, h2, h3, p {
   color: var(--color-paper);
 }
 
-.sidebar-drawer {
+.sidebar-glass.sidebar-drawer {
+  position: absolute;
   animation: sidebar-drawer-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
 }
 
 .sidebar-drawer-backdrop {
