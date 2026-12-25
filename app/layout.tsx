@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
 import { headers } from "next/headers";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import "./globals.css";
-import Navbar from "@/frontend/components/Navbar";
+import Sidebar from "@/frontend/components/Sidebar";
 import Footer from "@/frontend/components/Footer";
 import { LanguageProvider } from "@/frontend/i18n";
 import { SessionProvider } from "@/frontend/session-context";
@@ -142,9 +142,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="bg-[#fffbf1] text-[#1c1917] antialiased">
         <LanguageProvider initialLang={initialLang} initialLocaleData={initialLocaleData}>
           <SessionProvider initialUser={initialUser} initialStatus={initialSessionStatus}>
-            <Navbar />
-            <main id="main-content" tabIndex={-1} className="min-h-[70vh]">{children}</main>
-            <Footer />
+            <Suspense fallback={null}>
+              <Sidebar />
+            </Suspense>
+            <div className="site-content">
+              <main id="main-content" tabIndex={-1} className="min-h-[70vh]">{children}</main>
+              <Footer />
+            </div>
           </SessionProvider>
         </LanguageProvider>
       </body>
