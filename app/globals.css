@@ -320,3 +320,153 @@ h1, h2, h3, p {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ==========================================================================
+   YAARLINK GLASSMORPHISM PREVIEW — isolated to design/glassmorphism-preview.
+   Original paper, cream, ink, terracotta, forest and sun palette retained.
+   ========================================================================== */
+
+:root {
+  --yl-glass-surface: rgba(255, 251, 241, 0.62);
+  --yl-glass-border: rgba(255, 255, 255, 0.76);
+  --yl-glass-shadow: 0 18px 50px rgba(28,25,23,.075), 0 3px 12px rgba(28,25,23,.035), inset 0 1px 0 rgba(255,255,255,.82);
+}
+
+html { background: #f7f0e3; }
+
+body {
+  background:
+    radial-gradient(ellipse at 8% 5%, rgba(255,197,61,.24), transparent 31%),
+    radial-gradient(ellipse at 94% 16%, rgba(23,69,46,.16), transparent 32%),
+    radial-gradient(ellipse at 80% 74%, rgba(199,67,31,.10), transparent 30%),
+    radial-gradient(ellipse at 14% 88%, rgba(23,69,46,.10), transparent 30%),
+    linear-gradient(135deg, #fffbf1 0%, #f5ecdc 52%, #fff8ec 100%) !important;
+  background-attachment: fixed !important;
+}
+
+.site-content, .site-content main { background: transparent !important; }
+
+/* Frosted warm-white surfaces for cards, menus, panels and content containers. */
+[class~="bg-white"],
+[class~="bg-white/80"],
+[class~="bg-white/90"],
+[class~="bg-white/70"],
+[class*="bg-[#fffbf1]"],
+[class*="bg-[#fff4de]"],
+[class*="bg-[#fffdf6]"] {
+  background-color: var(--yl-glass-surface) !important;
+  background-image: linear-gradient(138deg, rgba(255,255,255,.56), rgba(255,244,222,.22)) !important;
+  border-color: var(--yl-glass-border) !important;
+  box-shadow: var(--yl-glass-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
+}
+
+[class*="rounded-"][class*="border"] {
+  border-color: rgba(255,255,255,.72) !important;
+  box-shadow: 0 12px 34px rgba(28,25,23,.055), inset 0 1px 0 rgba(255,255,255,.72);
+}
+
+/* Deep forest glass sections keep the existing green identity. */
+[class*="bg-[#17452e]"] {
+  background-color: rgba(15,51,33,.91) !important;
+  background-image:
+    radial-gradient(ellipse at 12% 0%, rgba(255,197,61,.13), transparent 42%),
+    linear-gradient(135deg, rgba(15,51,33,.96), rgba(23,69,46,.88)) !important;
+  border-color: rgba(255,251,241,.22) !important;
+  box-shadow: 0 20px 52px rgba(15,51,33,.18), inset 0 1px 0 rgba(255,251,241,.18);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  backdrop-filter: blur(24px) saturate(135%);
+}
+
+[class*="bg-[#1c1917]"] {
+  background-color: rgba(28,25,23,.91) !important;
+  background-image:
+    linear-gradient(145deg, rgba(255,251,241,.10), rgba(255,251,241,.015) 55%),
+    linear-gradient(135deg, rgba(28,25,23,.96), rgba(15,51,33,.90)) !important;
+  border-color: rgba(255,251,241,.18) !important;
+  box-shadow: 0 18px 48px rgba(28,25,23,.20), inset 0 1px 0 rgba(255,251,241,.16);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(22px) saturate(135%);
+}
+
+/* Keep terracotta actions and sun-yellow accents recognisable. */
+[class*="bg-[#c7431f]"] {
+  background-color: rgba(199,67,31,.94) !important;
+  background-image: linear-gradient(135deg, rgba(255,251,241,.14), transparent 68%) !important;
+  box-shadow: 0 12px 28px rgba(199,67,31,.20), inset 0 1px 0 rgba(255,251,241,.30);
+}
+
+[class*="bg-[#ffc53d]"] {
+  background-color: rgba(255,197,61,.88) !important;
+  background-image: linear-gradient(135deg, rgba(255,255,255,.44), rgba(255,197,61,.10)) !important;
+  box-shadow: 0 12px 30px rgba(163,112,14,.10), inset 0 1px 0 rgba(255,255,255,.58);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(16px) saturate(135%);
+}
+
+/* Warm illumination behind the existing homepage hero. */
+.dotted-bg {
+  background-image:
+    radial-gradient(rgba(199,67,31,.15) 1px, transparent 1px),
+    radial-gradient(ellipse at 16% 22%, rgba(255,197,61,.18), transparent 35%),
+    radial-gradient(ellipse at 88% 55%, rgba(23,69,46,.11), transparent 38%) !important;
+  background-size: 22px 22px, auto, auto;
+}
+
+.card-shadow { box-shadow: var(--yl-glass-shadow) !important; }
+
+.lift:hover {
+  box-shadow: 0 24px 58px rgba(28,25,23,.12), inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+
+/* Frosted text fields, while retaining the existing visible focus treatment. */
+input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+  color: #1c1917;
+  background: rgba(255,251,241,.72) !important;
+  border-color: rgba(255,255,255,.88) !important;
+  box-shadow: inset 0 1px 2px rgba(28,25,23,.035), 0 4px 14px rgba(28,25,23,.035);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/* Deep-green frosted floating navigation. */
+.sidebar-glass {
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(255,197,61,.13), transparent 48%),
+    linear-gradient(145deg, rgba(23,69,46,.91), rgba(15,51,33,.88)) !important;
+  border-color: rgba(255,251,241,.34) !important;
+  box-shadow: 0 28px 76px rgba(15,51,33,.28), inset 0 1px 0 rgba(255,251,241,.24), inset 0 0 0 1px rgba(255,251,241,.045) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%) !important;
+  backdrop-filter: blur(28px) saturate(150%) !important;
+}
+
+/* Dark-green glass footer. */
+.site-content footer {
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(255,197,61,.12), transparent 34%),
+    linear-gradient(135deg, rgba(15,51,33,.97), rgba(28,25,23,.97)) !important;
+  border-top: 1px solid rgba(255,251,241,.15);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+table { border-collapse: separate; border-spacing: 0; }
+th, td { border-color: rgba(255,255,255,.62) !important; }
+hr { border-color: rgba(255,255,255,.62) !important; }
+
+@media (max-width: 640px) {
+  [class~="bg-white"], [class~="bg-white/80"], [class~="bg-white/90"], [class~="bg-white/70"],
+  [class*="bg-[#fffbf1]"], [class*="bg-[#fff4de]"], [class*="bg-[#fffdf6]"] {
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    backdrop-filter: blur(14px) saturate(135%);
+  }
+  .sidebar-glass {
+    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    backdrop-filter: blur(20px) saturate(140%) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift, .lift:hover { transition: none; transform: none; }
+}
