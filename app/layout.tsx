@@ -48,6 +48,7 @@ const jakartaSans = localFont({
 export const viewport: Viewport = {
   colorScheme: "light",
   themeColor: "#1c1917",
+  viewportFit: "cover",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
