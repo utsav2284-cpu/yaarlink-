@@ -1,0 +1,329 @@
+.experience {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100svh;
+  min-height: 100dvh;
+  padding: 64px 32px;
+  overflow: hidden;
+  background: var(--color-cream);
+}
+
+.background,
+.backgroundSvg,
+.backgroundVeil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.background {
+  z-index: -2;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--color-cream);
+}
+
+.backgroundSvg {
+  display: block;
+}
+
+.ribbonBack,
+.ribbonFront {
+  transform-origin: center;
+}
+
+.backgroundVeil {
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(255, 251, 241, 0.16) 0%, rgba(255, 251, 241, 0.05) 38%, rgba(255, 251, 241, 0) 70%),
+    linear-gradient(180deg, rgba(255, 251, 241, 0.04), rgba(255, 244, 222, 0.1));
+}
+
+.cardAssembly {
+  position: relative;
+  z-index: 0;
+  width: min(100%, 440px);
+  margin: auto;
+}
+
+.signupAssembly {
+  width: min(100%, 480px);
+}
+
+.cardAssembly::before {
+  position: absolute;
+  z-index: -1;
+  inset: 10% -5% -6% 5%;
+  border-radius: 52px;
+  background: rgba(28, 25, 23, 0.12);
+  filter: blur(36px);
+  content: "";
+  pointer-events: none;
+}
+
+.cardFrame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 251, 241, 0.78);
+  border-radius: 32px 32px 32px 10px;
+  background: rgba(255, 251, 241, 0.1);
+  box-shadow:
+    0 24px 60px rgba(28, 25, 23, 0.14),
+    0 8px 20px rgba(28, 25, 23, 0.08),
+    inset 0 1px 0 rgba(255, 251, 241, 0.92),
+    inset 0 0 0 1px rgba(255, 251, 241, 0.18),
+    inset 0 -1px 0 rgba(199, 67, 31, 0.06);
+  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  backdrop-filter: blur(24px) saturate(120%);
+}
+
+.cardFrame::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 251, 241, 0.4), rgba(255, 251, 241, 0.02) 36%, rgba(255, 251, 241, 0.08) 72%, rgba(199, 67, 31, 0.025));
+  content: "";
+  pointer-events: none;
+}
+
+.cardFrame::after {
+  position: absolute;
+  z-index: 2;
+  inset: 7px;
+  border: 1px solid rgba(255, 251, 241, 0.2);
+  border-radius: 26px 26px 26px 6px;
+  content: "";
+  pointer-events: none;
+}
+
+.card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 251, 241, 0.56);
+  border-radius: inherit;
+  background:
+    linear-gradient(145deg, rgba(255, 251, 241, 0.14), rgba(255, 251, 241, 0.012) 42%, rgba(255, 197, 61, 0.03)),
+    rgba(255, 251, 241, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 251, 241, 0.62), inset 0 0 36px rgba(255, 251, 241, 0.08);
+  -webkit-backdrop-filter: blur(18px) saturate(115%);
+  backdrop-filter: blur(18px) saturate(115%);
+}
+
+.card::before {
+  position: absolute;
+  top: 0;
+  left: 7%;
+  width: 72%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 251, 241, 0.96), transparent);
+  content: "";
+}
+
+.card::after {
+  position: absolute;
+  top: -90px;
+  right: -80px;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 197, 61, 0.1), rgba(255, 197, 61, 0) 68%);
+  content: "";
+  pointer-events: none;
+}
+
+.cardContent {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 32px;
+}
+
+.logo {
+  align-self: flex-start;
+  padding: 4px;
+  border: 1px solid rgba(255, 251, 241, 0.48);
+  border-radius: 15px;
+  background: rgba(255, 251, 241, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 251, 241, 0.6), 0 3px 10px rgba(28, 25, 23, 0.06);
+}
+
+.heading {
+  display: grid;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4vw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.footer {
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+  padding: 20px 0 2px;
+  border-top: 1px solid rgba(255, 251, 241, 0.46);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.upperCorner,
+.lowerCorner {
+  position: absolute;
+  z-index: 2;
+  width: 104px;
+  height: 72px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.upperCorner {
+  top: -18px;
+  left: -22px;
+}
+
+.lowerCorner {
+  right: -22px;
+  bottom: -18px;
+  transform: rotate(180deg);
+}
+
+.cornerFill {
+  fill: var(--color-paper);
+  fill-opacity: 0.06;
+  stroke: none;
+}
+
+.cornerGem {
+  fill: var(--color-brand);
+  fill-opacity: 0.5;
+  stroke: none;
+}
+
+.cornerLine,
+.cornerAccent {
+  fill: none;
+  stroke-linecap: square;
+}
+
+.cornerLine {
+  stroke: var(--color-sun);
+  stroke-opacity: 0.9;
+  stroke-width: 1.5;
+}
+
+.cornerAccent {
+  stroke: var(--color-brand);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+}
+
+.signupAssembly .cardContent {
+  gap: 22px;
+}
+
+@media (max-width: 767px) {
+  .experience {
+    align-items: flex-start;
+    min-height: 100svh;
+    min-height: 100dvh;
+    padding: 24px 0;
+    overflow: clip;
+  }
+
+  .cardAssembly,
+  .signupAssembly {
+    width: calc(100% - 32px);
+    max-width: 480px;
+    margin: auto;
+  }
+
+  .cardFrame {
+    border-radius: 24px 24px 24px 8px;
+    -webkit-backdrop-filter: blur(22px) saturate(115%);
+    backdrop-filter: blur(22px) saturate(115%);
+  }
+
+  .cardFrame::after {
+    inset: 5px;
+    border-radius: 19px 19px 19px 5px;
+  }
+
+  .cardContent {
+    gap: 20px;
+    padding: 24px 20px;
+  }
+
+  .heading {
+    gap: 7px;
+  }
+
+  .title {
+    font-size: clamp(28px, 8vw, 36px);
+  }
+
+  .subtitle {
+    font-size: 14px;
+  }
+
+  .logo {
+    padding: 3px;
+    border-radius: 13px;
+  }
+
+  .upperCorner,
+  .lowerCorner {
+    width: 78px;
+    height: 54px;
+  }
+
+  .upperCorner {
+    top: -13px;
+    left: -14px;
+  }
+
+  .lowerCorner {
+    right: -14px;
+    bottom: -13px;
+  }
+}
+
+@media (max-width: 374px) {
+  .experience {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .cardContent {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbonBack,
+  .ribbonFront {
+    transform: none !important;
+    transition: none !important;
+  }
+}

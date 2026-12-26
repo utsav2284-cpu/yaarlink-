@@ -64,8 +64,26 @@ body {
 }
 
 html, body {
+  min-height: 100%;
   max-width: 100%;
   overflow-x: hidden;
+  /* Never let an overscroll reveal a transparent root (the reported black strip). */
+  background: var(--color-paper);
+}
+
+/* Authentication owns the complete viewport, including mobile overscroll.
+ * The explicit cream root prevents a transparent/black strip while the taller
+ * signup page scrolls; non-auth pages retain their existing surfaces. */
+html:has([data-auth-experience]),
+body:has([data-auth-experience]),
+.site-content:has([data-auth-experience]) {
+  min-height: 100svh;
+  min-height: 100dvh;
+  background: var(--color-cream);
+}
+
+body:has([data-auth-experience]) {
+  overscroll-behavior-y: none;
 }
 
 @supports (overflow-x: clip) {
@@ -319,4 +337,22 @@ h1, h2, h3, p {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* The two authentication experiences own the viewport. Keep the existing
+ * navigation and footer elsewhere, but do not reserve their layout gutters or
+ * paint them over the full-screen glass scene. The data attribute is emitted
+ * by AuthLayout (and its suspense fallback), so this remains SSR-safe. */
+body:has([data-auth-experience]) .sidebar-rail,
+body:has([data-auth-experience]) .sidebar-mobile-launcher,
+body:has([data-auth-experience]) .sidebar-drawer,
+body:has([data-auth-experience]) .sidebar-drawer-backdrop,
+body:has([data-auth-experience]) div:has(> [data-sidebar-drawer]),
+body:has([data-auth-experience]) .site-content > footer,
+body:has([data-auth-experience]) a[href="#main-content"] {
+  display: none;
+}
+
+body:has([data-auth-experience]) .site-content {
+  padding: 0;
 }
