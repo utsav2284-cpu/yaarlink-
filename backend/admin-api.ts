@@ -4,6 +4,7 @@ import { requireAdminSupabaseTarget } from "@/lib/admin-target-config";
 import { verifyPreviewIdentity, verifyProductionIdentity } from "./admin-preview-verified-identity.mjs";
 import { isAllowedMutationOrigin } from "@/shared/csrf";
 import { logEvent } from "./observability";
+import { adminPermissionRpcTarget } from "./admin-permission-target";
 
 // Schema-qualified Preview functions need an ungenerated, dynamic client type.
 // The runtime target is still pinned by requireAdminSupabaseTarget above.
@@ -119,17 +120,33 @@ export async function requireAdminPermission(request: Request, permission: strin
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
+  const permissionTarget = adminPermissionRpcTarget(production);
   try {
-    // This pinned, security-definer predicate re-checks active admin, AAL2,
-    // current session, verified TOTP and the live role assignment on every
-    // request. It is executable by authenticated in both pinned projects.
-    const result = await client.schema("admin").rpc("has_permission", { p_key: permission });
-    if (result.error || result.data !== true) {
+    // Production exposes only narrow public RPC wrappers. Preview stays on its
+    // isolated admin schema. Both predicates re-check current DB-side RBAC.
+    const result = permissionTarget.schema === "public"
+      ? await client.rpc(permissionTarget.functionName, { p_key: permission })
+      : await client.schema(permissionTarget.schema).rpc(permissionTarget.functionName, { p_key: permission });
+
+    if (result.error) {
+      logEvent("warn", "admin.permission_check_failed", {
+        component: "admin-api",
+        environment: production ? "production" : "preview",
+        errorCode: result.error.code ?? "unknown",
+      });
+      throw new AdminApiError(503, "admin_permission_check_unavailable", "The admin authorization service is temporarily unavailable. Please try again.");
+    }
+    if (result.data !== true) {
       throw new AdminApiError(403, "admin_permission_denied", "Your admin role does not allow this operation.");
     }
   } catch (error) {
     if (error instanceof AdminApiError) throw error;
-    throw new AdminApiError(403, "admin_permission_denied", "Your admin session or role could not be authorized.");
+    logEvent("warn", "admin.permission_check_failed", {
+      component: "admin-api",
+      environment: production ? "production" : "preview",
+      errorName: error instanceof Error ? error.name : "Error",
+    });
+    throw new AdminApiError(503, "admin_permission_check_unavailable", "The admin authorization service is temporarily unavailable. Please try again.");
   }
 
   return Object.freeze({ identity, client, token, production });
