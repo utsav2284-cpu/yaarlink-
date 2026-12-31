@@ -38,7 +38,10 @@ export default function AdminPreviewWorkspace() {
     const previousFocus = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const focusTimer = window.setTimeout(() => sidebar?.querySelector<HTMLButtonElement>("button")?.focus(), 0);
+    const getFocusable = () => Array.from(
+      sidebar?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [],
+    ).filter((element) => element.getClientRects().length > 0);
+    const focusTimer = window.setTimeout(() => getFocusable()[0]?.focus(), 0);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -46,7 +49,7 @@ export default function AdminPreviewWorkspace() {
         return;
       }
       if (event.key !== "Tab" || !sidebar) return;
-      const focusable = Array.from(sidebar.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+      const focusable = getFocusable();
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];

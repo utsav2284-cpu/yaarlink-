@@ -66,7 +66,7 @@ The captured views are in [`docs/admin-preview-premium/screenshots`](screenshots
 - `npm test` — 156 tests passed
 - `npm run build` — passed, 35 routes generated
 - Playwright responsive/interaction matrix — 15 modules × 6 viewports (1440, 1280, 1024, 768, 390, 360px), 100 checks, no browser errors
-- Additional targeted checks — header search, notification/profile popovers, mobile profile access, sidebar collapse, chart keyboard tooltips, hero tilt, reduced motion, and responsive overflow checks passed
+- Additional targeted checks — header search, notification/profile popovers, mobile profile access, sidebar collapse, visible-only drawer focus trapping/restoration, chart keyboard tooltips, hero tilt, reduced motion, and responsive overflow checks passed
 - Settled axe WCAG audit — all 15 modules at desktop and mobile sizes (30 audits), no color-contrast or tested ARIA/label violations
 
 ## Honest limitations
