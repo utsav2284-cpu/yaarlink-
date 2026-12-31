@@ -10,8 +10,8 @@ Status values: PASS / FAIL / BLOCKED / NOT TESTED.
 Schema verification after migrations: 32 tables across admin/audit/security/preview/ops; RLS enabled on 32/32; 31 permissions; 5 roles; bootstrap unclaimed (no first Super Admin yet).
 
 ## Application
-- `/admin-preview` dashboard: overview, sidebar navigation, Creators (search/filter/empty state), Campaigns, Brands, Users, Reports/Moderation, Analytics, RBAC, Security/MFA, Notifications, Settings. Synthetic data labelled; disconnected actions disabled, never faked.
-- Gates: typecheck PASS, ESLint PASS, tests 49/49 PASS, production build PASS, browser (curl against running server) `/admin-preview` 200 and `/` 200.
+- The former synthetic dashboard route and its fixture-driven UI have been removed. The real `/admin` dashboard now provides only authenticated Overview, Creators, and Campaigns review using returned marketplace data.
+- Historical phase gates are recorded above; current validation is tracked separately and must not be inferred from this old record.
 
 ## Remaining blockers (NOT TESTED / BLOCKED)
 - No first Super Admin: bootstrap invitation + claim flow NOT TESTED live.

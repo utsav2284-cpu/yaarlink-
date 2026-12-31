@@ -138,8 +138,8 @@ The repository contains campaign and application pages/APIs, campaign lifecycle 
 ### `/admin`
 The inspected main branch includes a privileged admin surface with MFA/AAL2-related gating and creator/campaign review functionality. Preserve its security model and extend it carefully.
 
-### `/admin-preview`
-The inspected preview surface is a demonstration/preview area with synthetic sample data. Do not represent it as a live production Super Admin system. Do not connect synthetic preview data to the production database.
+### Removed synthetic admin preview
+The separate synthetic dashboard has been removed. The real `/admin` dashboard is the only administrative review surface and uses authenticated, returned marketplace data only.
 
 ### Agency OS
 The private agency workspace proposed in this document is **not** the same as platform Super Admin. Agency staff must only access assigned agency records. They must not receive platform-wide moderation or security privileges by default.
@@ -875,9 +875,10 @@ Agency margin and internal notes are private and must not appear in client repor
 - Preserve `/admin` privileged authentication and MFA/AAL2 gate.
 - Preserve server-side authorisation and audit events.
 - Preserve creator/campaign review functionality.
-- Do not turn `/admin-preview` synthetic data into production records.
+- Do not introduce synthetic records into the real admin dashboard or production database.
 
 ## 11.2 Final admin navigation
+Only Overview, Creator management, and Campaign moderation are active in the real dashboard. Every other item below is a future proposal, not active navigation, until its admin-authorized data API and security review are implemented.
 1. Overview.
 2. User management.
 3. Creator management.
@@ -1381,7 +1382,7 @@ YaarLink 2.0 is not "done" when every menu item exists. The core product is read
 - Observability: `docs/OBSERVABILITY.md`.
 - Current schema: `backend/db/schema.ts`.
 - Privileged admin route: `app/admin/page.tsx`.
-- Admin preview route: `app/admin-preview/page.tsx`.
+- The former synthetic admin preview route has been removed.
 
 **Maintenance rule:** update this master document whenever a feature is implemented, changed, deferred or removed. Link each status change to the implementation PR/commit and test evidence. Never mark a feature "live" solely because its design or route exists.
 
@@ -1603,7 +1604,7 @@ The current schema already contains users, pending signups, account tokens, sess
 ### Admin separation
 
 - Treat `/admin` as the privileged platform administration surface. Preserve its existing authentication, MFA/AAL2 checks, server-side authorisation and audit requirements.
-- Treat `/admin-preview` as synthetic demonstration UI only. Never use synthetic preview data as production records or connect the preview environment to production data.
+- The real `/admin` dashboard uses only authenticated returned data. Never introduce synthetic preview records or connect them to production data.
 - The agency workspace is not the same thing as platform Super Admin. Give agency staff access only to the clients, creators, campaigns and finance records assigned to their agency role.
 
 ## 3. Target user experiences

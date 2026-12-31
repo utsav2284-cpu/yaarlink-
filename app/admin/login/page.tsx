@@ -64,7 +64,7 @@ export default function AdminLogin() {
           <a href="/admin/setup" style={{ display: "block", textAlign: "center", border: "1px solid #1d4ed8", borderRadius: 10, padding: 10, color: "#1d4ed8", fontWeight: 700, textDecoration: "none" }}>Set Up First Administrator</a>
         </section>}
         {setupStatus === "unavailable" && <p role="status" style={{ fontSize: 12, color: "#6b7280" }}>First-administrator setup status is unavailable. Please contact your trusted operator.</p>}
-        <p style={{ fontSize: 12, color: "#6b7280" }}>MFA (authenticator app) is mandatory after sign-in. Demo visual preview: <a href="/admin-preview">/admin-preview</a> (synthetic, no admin powers).</p>
+        <p style={{ fontSize: 12, color: "#6b7280" }}>MFA (authenticator app) is mandatory after sign-in. Use the secure admin dashboard after verification.</p>
       </form>
     </main>
   );

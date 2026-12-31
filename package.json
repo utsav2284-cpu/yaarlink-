@@ -23,7 +23,8 @@
     "local:db:logs": "docker compose logs -f db",
     "local:services": "node scripts/local-dev-services.mjs",
     "local:bootstrap": "node --env-file=.env.local scripts/database-bootstrap.mjs --verify-write",
-    "test:admin-browser": "node tests/browser/admin-invitation.mjs"
+    "test:admin-browser": "node tests/browser/admin-invitation.mjs",
+    "test:admin-review-browser": "node tests/browser/admin-review.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
