@@ -43,7 +43,7 @@ function dependencies(overrides = {}) {
     searchAppAudit: async () => ({ rows: [auditRow], total: 1 }),
     decideMarketplace: async () => undefined,
     getAdminDirectory: async () => ({ profiles: [{ auth_user_id: identity.sub, display_name: 'Synthetic Admin' }], roles: [], assignments: [], invitations: [], invitations_supported: false, role_writes_supported: false }),
-    getMarketplaceQueue: async (_context, kind) => kind === 'creator' ? [creator] : [campaign],
+    getMarketplaceQueue: async (_context, kind) => ({ rows: kind === 'creator' ? [creator] : [campaign], source: 'live', readOnly: false }),
     getSecurityOverview: async () => ({ profile: { status: 'active' }, mfa: { has_verified_totp: true }, sessions: [], events: [], alerts: [], session_revocation_supported: false }),
     revokeAdminSession: async () => undefined,
     searchSupabaseAudit: async () => ({ rows: [auditRow], total: 1 }),
@@ -115,6 +115,26 @@ test('review is mutation-only and every supported mutation selects the operation
     assert.equal(response.status, 200, module);
     assert.deepEqual(calls[0], ['authorize', permission], module);
   }
+});
+
+test('Preview sample queues are explicitly labeled read-only and excluded from operational queue metrics', async () => {
+  const sample = { rows: [{ ...creator, status: 'pending' }], source: 'preview_sample', readOnly: true };
+  const { deps } = dependencies({ getMarketplaceQueue: async () => sample });
+
+  const creators = await json(await handleAdminRequest(request('creators'), 'creators', deps));
+  assert.equal(creators.response.status, 200);
+  assert.equal(creators.body.source, 'preview_sample');
+  assert.equal(creators.body.readOnly, true);
+  assert.equal(creators.body.capability, 'partial');
+  assert.match(creators.body.message, /Preview Sample Data — Read Only/);
+  assert.equal(creators.body.rows.length, 1);
+
+  const overview = await json(await handleAdminRequest(request('overview'), 'overview', deps));
+  assert.equal(overview.response.status, 200);
+  assert.equal(overview.body.data.marketplace.status, 'sample');
+  assert.equal(overview.body.data.marketplace.readOnly, true);
+  assert.equal(overview.body.summary.find((item) => item.label === 'Open review queue').value, null);
+  assert.match(overview.body.data.marketplace.message, /not live marketplace data/);
 });
 
 test('authorization failures stop before service calls and preserve their status', async () => {
