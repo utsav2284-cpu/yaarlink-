@@ -9,14 +9,11 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
         disallow: [
           "/account",
-          // The whole admin surface, including the setup, MFA and preview
-          // routes. These were previously crawlable: they are not linked from
-          // any public page and are not in the sitemap, but a crawler that
-          // discovers the URL from a referrer or a pasted link would index a
-          // login screen and the synthetic preview dashboard.
+          // The whole admin surface, including setup and MFA routes. These are
+          // not linked from public pages or the sitemap; a crawler that finds
+          // one through a referrer or pasted link must not index it.
           "/admin",
           "/admin/",
-          "/admin-preview",
           "/api/",
           "/dashboard",
           "/forgot-password",
