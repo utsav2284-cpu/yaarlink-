@@ -786,7 +786,7 @@
 .brandNetworkCore { display: grid; justify-items: center; padding: 20px 10px; border: 1px solid var(--admin-border); border-radius: 18px; background: var(--admin-leaf); color: var(--admin-paper); text-align: center; }
 .brandNetworkCore > .icon { width: 28px; height: 28px; margin-bottom: 10px; color: var(--admin-sun); }
 .brandNetworkCore strong { font-family: var(--font-display), Georgia, serif; font-size: 18px; }
-.brandNetworkCore small { margin-top: 5px; color: rgba(255, 251, 241, .55); font-size: 9px; }
+.brandNetworkCore small { margin-top: 5px; color: rgba(255, 251, 241, .65); font-size: 9px; }
 .brandNetworkCards { display: grid; gap: 8px; }
 .brandNetworkCards article { display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--admin-border); border-radius: 12px; background: var(--signature-card); }
 .brandNetworkCards article > div { flex: 1; min-width: 0; }
@@ -868,7 +868,7 @@
 .settingsBrandCard { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--admin-border); border-radius: 15px; background: var(--admin-leaf); color: var(--admin-paper); }
 .settingsBrandCard > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--admin-sun); color: var(--admin-ink); font-family: var(--font-display), Georgia, serif; font-size: 24px; font-weight: 800; }
 .settingsBrandCard strong { display: block; font-family: var(--font-display), Georgia, serif; font-size: 17px; }
-.settingsBrandCard small { display: block; margin-top: 5px; color: rgba(255, 251, 241, .55); font-size: 9px; }
+.settingsBrandCard small { display: block; margin-top: 5px; color: rgba(255, 251, 241, .65); font-size: 9px; }
 .settingsSwatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .settingsSwatches > span { display: inline-flex; align-items: center; gap: 5px; color: var(--admin-muted); font-size: 9px; }
 .settingsSwatches i { display: block; width: 19px; height: 19px; border: 1px solid var(--admin-border); border-radius: 6px; }
