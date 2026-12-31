@@ -36,6 +36,7 @@ import {
   revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
+  type MarketplaceQueueResult,
 } from "./admin-supabase-service";
 import {
   isAdminRouteModuleId,
@@ -67,6 +68,7 @@ const UNAVAILABLE_CODES = new Set([
   "database_target_not_allowed",
   "database_schema_not_connected",
   "marketplace_not_connected",
+  "marketplace_sample_data_not_connected",
   "security_backend_not_connected",
   "audit_rpc_not_connected",
   "admin_rpc_not_connected",
@@ -268,10 +270,13 @@ async function overviewResult(context: AdminContext, url: URL, deps: AdminRouteD
   const range = dateRange(from, to);
   const marketplace: Record<string, unknown> = { status: "unavailable", capability: "unavailable" };
   const queueRows: Record<string, Record<string, unknown>[]> = { creators: [], campaigns: [] };
+  const queueResults: Partial<Record<"creators" | "campaigns", MarketplaceQueueResult>> = {};
   const queueErrors: string[] = [];
   for (const [key, kind] of [["creators", "creator"], ["campaigns", "campaign"]] as const) {
     try {
-      queueRows[key] = await deps.getMarketplaceQueue(context, kind);
+      const result = await deps.getMarketplaceQueue(context, kind);
+      queueResults[key] = result;
+      queueRows[key] = result.rows;
     } catch (error) {
       if (error instanceof AdminApiError && UNAVAILABLE_CODES.has(error.code)) {
         queueErrors.push(error.publicMessage);
@@ -282,12 +287,19 @@ async function overviewResult(context: AdminContext, url: URL, deps: AdminRouteD
       }
     }
   }
-  if (!queueErrors.length) {
-    marketplace.status = "ready";
-    marketplace.capability = "connected";
+
+  const availableQueues = Object.values(queueResults).filter((result): result is MarketplaceQueueResult => Boolean(result));
+  if (availableQueues.length) {
+    const sampleSource = availableQueues.some((result) => result.source === "preview_sample");
+    marketplace.status = sampleSource ? "sample" : queueErrors.length ? "partial" : "ready";
+    marketplace.capability = sampleSource || queueErrors.length ? "partial" : "connected";
+    marketplace.source = sampleSource ? "preview_sample" : "live";
+    marketplace.readOnly = sampleSource;
     marketplace.creators = queueRows.creators;
     marketplace.campaigns = queueRows.campaigns;
-  } else {
+    if (sampleSource) marketplace.message = "Preview Sample Data — Read Only. These synthetic records are not live marketplace data.";
+    else if (queueErrors.length) marketplace.message = queueErrors.join(" ");
+  } else if (queueErrors.length) {
     marketplace.message = queueErrors.join(" ");
   }
 
@@ -312,9 +324,10 @@ async function overviewResult(context: AdminContext, url: URL, deps: AdminRouteD
     { label: "Creators in range", value: totals?.creators ?? null, detail: "Calculated from creator records" },
     { label: "Campaigns in range", value: totals?.campaigns ?? null, detail: "Calculated from campaign records" },
     { label: "Applications in range", value: totals?.applications ?? null, detail: "Actual application records" },
-    { label: "Open review queue", value: queueErrors.length ? null : queueRows.creators.filter((row) => row.status === "pending").length + queueRows.campaigns.filter((row) => row.status === "pending").length, detail: queueErrors.length ? "Queue window unavailable" : "Returned review queue rows" },
+    { label: "Open review queue", value: queueErrors.length || marketplace.source === "preview_sample" ? null : queueRows.creators.filter((row) => row.status === "pending").length + queueRows.campaigns.filter((row) => row.status === "pending").length, detail: marketplace.source === "preview_sample" ? "Preview samples are read-only, not operational queue counts" : queueErrors.length ? "Queue window unavailable" : "Returned review queue rows" },
   ];
-  const ready = marketplace.status === "ready" || app.status === "ready";
+  const marketplaceReady = ["ready", "sample", "partial"].includes(String(marketplace.status));
+  const ready = marketplaceReady || app.status === "ready";
   return {
     module: "overview",
     status: ready ? "ready" : "unavailable",
@@ -331,8 +344,15 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "overview": return overviewResult(context, url, deps);
     case "creators":
     case "campaigns": {
-      const rows = await deps.getMarketplaceQueue(context, module === "creators" ? "creator" : "campaign");
-      return payload(module, rows, { data: { queueLimit: 200 } });
+      const result = await deps.getMarketplaceQueue(context, module === "creators" ? "creator" : "campaign");
+      const sample = result.source === "preview_sample";
+      return payload(module, result.rows, {
+        capability: sample ? "partial" : "connected",
+        source: result.source,
+        readOnly: result.readOnly,
+        message: sample ? "Preview Sample Data — Read Only. These synthetic records are for UI testing and are not live marketplace records." : undefined,
+        data: { queueLimit: 200, sourceLabel: sample ? "Preview Sample Data — Read Only" : "Live marketplace data" },
+      });
     }
     case "collaborations":
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
