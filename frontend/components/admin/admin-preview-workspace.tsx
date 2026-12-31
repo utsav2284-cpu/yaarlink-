@@ -287,7 +287,7 @@ export default function AdminPreviewWorkspace() {
   );
 
   return (
-    <main className="min-h-screen bg-[#fffbf1] text-[#1c1917]">
+    <div className="min-h-screen bg-[#fffbf1] text-[#1c1917]">
       <div className="min-h-screen lg:flex">
         <aside className="hidden w-[264px] shrink-0 lg:fixed lg:inset-y-0 lg:left-0 lg:block">
           {sidebar}
@@ -516,6 +516,6 @@ export default function AdminPreviewWorkspace() {
           </footer>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

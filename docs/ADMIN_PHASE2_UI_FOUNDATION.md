@@ -57,4 +57,5 @@ The existing authenticated `/admin` route, login, MFA, RPCs, session registratio
 - Responsive desktop and mobile layouts.
 - Synthetic datasets are clearly labelled and searchable where applicable.
 - Modules without backend integration are explicitly non-operational.
-- No database migrations, schema changes, secrets or environment variables required.
+- No database migrations, schema changes or new database credentials are required by this UI.
+- Existing application startup uses a unique `SESSION_SECRET` scoped only to this Preview branch; it is not shared with Production.
