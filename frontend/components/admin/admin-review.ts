@@ -13,8 +13,8 @@ export type AdminSection = (typeof ADMIN_MODULE_DEFINITIONS)[number]["label"];
 
 /** Every item is a real module; no navigation label is a queue alias. */
 export const ADMIN_SECTIONS = ADMIN_MODULE_DEFINITIONS.map((definition) => definition.label) as AdminSection[];
-export const CREATOR_TABS = ["all", "pending", "approved", "rejected", "suspended", "incomplete"] as const;
-export const CAMPAIGN_TABS = ["all", "pending", "open", "rejected", "paused", "closed", "expired"] as const;
+export const CREATOR_TABS = ["all", "pending", "approved", "rejected", "suspended", "incomplete", "deactivated", "flagged"] as const;
+export const CAMPAIGN_TABS = ["all", "pending", "open", "rejected", "paused", "closed", "expired", "draft", "scheduled", "changes_requested"] as const;
 export const QUEUE_ROW_LIMIT = 200;
 
 export type AdminCapability = "connected" | "partial" | "unsupported" | "unavailable";
@@ -32,6 +32,8 @@ export type AdminModulePayload = {
   capability: AdminCapability;
   message?: string;
   code?: string;
+  source?: "live" | "preview_sample";
+  readOnly?: boolean;
   rows: AdminRow[];
   summary?: AdminSummaryItem[];
   filters?: { statuses?: string[]; actions?: string[] };
@@ -142,6 +144,11 @@ const fieldLabels: Record<string, string> = {
   website: "Website",
   expires_at: "Expires at",
   created_at: "Created at",
+  original_status: "Original sample status",
+  target_audience: "Target audience",
+  creator_requirements: "Creator requirements",
+  terms: "Campaign terms",
+  starts_on: "Starts on",
   name: "Name",
   email: "Email",
   role: "Role",
