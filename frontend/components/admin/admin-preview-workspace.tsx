@@ -6,6 +6,8 @@ type ModuleKey =
   | "Overview"
   | "Creators"
   | "Campaigns"
+  | "Collaborations & Deals"
+  | "Agency Management"
   | "Brands"
   | "Users"
   | "Reports & moderation"
@@ -30,6 +32,8 @@ type IconName =
   | "bell"
   | "settings"
   | "activity"
+  | "briefcase"
+  | "handshake"
   | "search"
   | "menu"
   | "close"
@@ -69,6 +73,54 @@ const campaigns: Campaign[] = [
   { title: "City culture series", brand: "Orbit Fitness", objective: "Community", budget: "₹50k–1L", status: "Draft" },
 ];
 
+type Collaboration = {
+  title: string;
+  brand: string;
+  creator: string;
+  platform: string;
+  fee: string;
+  stage: "Applied" | "Shortlisted" | "Negotiation" | "In progress" | "Completed";
+  nextStep: string;
+  progress: number;
+};
+
+type AgencyClient = {
+  name: string;
+  category: string;
+  location: string;
+  service: string;
+  owner: string;
+  status: "Active" | "Onboarding" | "Prospect";
+};
+
+type AgencyProject = {
+  name: string;
+  client: string;
+  service: string;
+  owner: string;
+  due: string;
+  status: "On track" | "Needs attention" | "Planning";
+};
+
+const collaborations: Collaboration[] = [
+  { title: "City launch creator package", brand: "Orbit Fitness", creator: "Kabir Travels", platform: "Instagram", fee: "₹18,000", stage: "Negotiation", nextStep: "Confirm deliverables and fee", progress: 45 },
+  { title: "Festive food stories", brand: "Northwind Snacks", creator: "Sana Cooks", platform: "Instagram", fee: "₹12,500", stage: "In progress", nextStep: "Creator to submit story draft", progress: 72 },
+  { title: "Glow product launch", brand: "Acme Glow", creator: "Meera Studio", platform: "YouTube", fee: "₹32,000", stage: "Shortlisted", nextStep: "Brand to review shortlist", progress: 28 },
+  { title: "Weekend community reel", brand: "Orbit Fitness", creator: "Aarav Demo", platform: "Instagram", fee: "₹8,000", stage: "Applied", nextStep: "Review creator application", progress: 12 },
+];
+
+const agencyClients: AgencyClient[] = [
+  { name: "Northwind Snacks", category: "Food & beverage", location: "Chandigarh", service: "Social media + creator campaigns", owner: "Demo account lead", status: "Active" },
+  { name: "Orbit Fitness", category: "Fitness & wellness", location: "Pune", service: "Performance marketing", owner: "Demo growth lead", status: "Onboarding" },
+  { name: "Acme Glow", category: "Beauty & personal care", location: "Delhi NCR", service: "Brand strategy + UGC", owner: "Demo account lead", status: "Prospect" },
+];
+
+const agencyProjects: AgencyProject[] = [
+  { name: "Monthly content calendar", client: "Northwind Snacks", service: "Social media management", owner: "Content team", due: "Week 2", status: "On track" },
+  { name: "Campaign tracking setup", client: "Orbit Fitness", service: "Performance marketing", owner: "Growth team", due: "Week 1", status: "Needs attention" },
+  { name: "Creator shortlisting brief", client: "Acme Glow", service: "Influencer marketing", owner: "Partnerships team", due: "Planning", status: "Planning" },
+];
+
 const brands = [
   { name: "Acme Glow", category: "Beauty & personal care", location: "Delhi NCR", status: "Verified" },
   { name: "Northwind Snacks", category: "Food & beverage", location: "Chandigarh", status: "Review" },
@@ -89,7 +141,8 @@ const reports = [
 
 const navGroups: { label: string; items: { key: ModuleKey; icon: IconName }[] }[] = [
   { label: "Workspace", items: [{ key: "Overview", icon: "grid" }] },
-  { label: "Marketplace", items: [{ key: "Creators", icon: "users" }, { key: "Campaigns", icon: "megaphone" }, { key: "Brands", icon: "building" }] },
+  { label: "Marketplace", items: [{ key: "Creators", icon: "users" }, { key: "Campaigns", icon: "megaphone" }, { key: "Collaborations & Deals", icon: "handshake" }, { key: "Brands", icon: "building" }] },
+  { label: "Agency operations", items: [{ key: "Agency Management", icon: "briefcase" }] },
   { label: "Trust & insight", items: [{ key: "Users", icon: "users" }, { key: "Reports & moderation", icon: "shield" }, { key: "Analytics", icon: "chart" }] },
   { label: "Administration", items: [{ key: "Admin & roles", icon: "key" }, { key: "Security & MFA", icon: "lock" }, { key: "Audit logs", icon: "file" }, { key: "Notifications", icon: "bell" }, { key: "Settings", icon: "settings" }, { key: "System health", icon: "activity" }] },
 ];
@@ -98,6 +151,8 @@ const moduleCopy: Record<ModuleKey, { eyebrow: string; title: string; descriptio
   Overview: { eyebrow: "Your workspace", title: "Good work starts with a clear view.", description: "A calm control room for the people, campaigns and decisions that move YaarLink forward." },
   Creators: { eyebrow: "Marketplace", title: "Creator workspace", description: "Review creator profiles and keep the marketplace trustworthy." },
   Campaigns: { eyebrow: "Marketplace", title: "Campaign workspace", description: "Follow campaign readiness, review status and brand activity." },
+  "Collaborations & Deals": { eyebrow: "Marketplace", title: "Collaborations & deals", description: "Track the journey from creator application and shortlist through negotiation, deliverables and completion." },
+  "Agency Management": { eyebrow: "Agency operations", title: "Agency management", description: "Organise client accounts, service delivery, project ownership and the work moving across your agency." },
   Brands: { eyebrow: "Marketplace", title: "Brand workspace", description: "Keep business profiles organised and verification moving." },
   Users: { eyebrow: "Trust & insight", title: "People on YaarLink", description: "A unified place for account support and user visibility." },
   "Reports & moderation": { eyebrow: "Trust & insight", title: "Reports & moderation", description: "Triage concerns with context, consistency and an audit trail." },
@@ -125,6 +180,8 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
     bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.1 1.9-1.7 2.9-2.2-.5-.2.1-1.6 1.1-.4 2.2h-3.4l-.4-2.2-1.8-1.1-2.2.5-1.7-2.9 1.1-1.9-.1-.2v-2l-1.1-1.9 1.7-2.9 2.2.5 1.8-1.1.4-2.2h3.4l.4 2.2 1.6 1.1.2-.1 2.2-.5 1.7 2.9-1.1 1.9.1.2v2Z" /></>,
     activity: <><path d="M3 12h4l2.2-6 4.1 12 2.2-6H21" /></>,
+    briefcase: <><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M10 12v2h4v-2" /></>,
+    handshake: <><path d="m3 10 4-4 4 2 2-1 4 1 4 4-3 5-4-2-3 2-4-2-4-5Z" /><path d="m7 6 3-2 4 2M9 13l3 3m0-4 3 3m-1-5 3 3" /></>,
     search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
@@ -141,7 +198,7 @@ function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
 function StatusPill({ value }: { value: string }) {
   const tone = ["Active", "Live", "Verified"].includes(value)
     ? "bg-[#e8f2e8] text-[#245a38]"
-    : ["Pending review", "Review", "Pending", "Needs review", "New"].includes(value)
+    : ["Pending review", "Review", "Pending", "Needs review", "New", "Applied", "Shortlisted", "Negotiation", "Onboarding", "Needs attention"].includes(value)
       ? "bg-[#fff1d7] text-[#8b570c]"
       : value === "Flagged"
         ? "bg-[#fde8e3] text-[#a33b22]"
@@ -218,6 +275,21 @@ export default function AdminPreviewWorkspace() {
 
   const filteredCampaigns = useMemo(() => campaigns.filter((campaign) => {
     const haystack = [campaign.title, campaign.brand, campaign.objective, campaign.status].join(" ").toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  }), [search]);
+
+  const filteredCollaborations = useMemo(() => collaborations.filter((deal) => {
+    const haystack = [deal.title, deal.brand, deal.creator, deal.platform, deal.stage, deal.nextStep].join(" ").toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  }), [search]);
+
+  const filteredAgencyClients = useMemo(() => agencyClients.filter((client) => {
+    const haystack = [client.name, client.category, client.location, client.service, client.owner, client.status].join(" ").toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  }), [search]);
+
+  const filteredAgencyProjects = useMemo(() => agencyProjects.filter((project) => {
+    const haystack = [project.name, project.client, project.service, project.owner, project.status].join(" ").toLowerCase();
     return haystack.includes(search.trim().toLowerCase());
   }), [search]);
 
@@ -460,6 +532,83 @@ export default function AdminPreviewWorkspace() {
               </section>
             )}
 
+            {section === "Collaborations & Deals" && (
+              <>
+                <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <StatCard label="Sample deals" value={String(collaborations.length)} note="Illustrative collaboration records" icon="handshake" accent="bg-[#edf3e9] text-[#17452e]" />
+                  <StatCard label="In progress" value={String(collaborations.filter((deal) => deal.stage === "In progress").length)} note="Creator delivery underway" icon="activity" accent="bg-[#fff1d7] text-[#8b570c]" />
+                  <StatCard label="Awaiting decision" value={String(collaborations.filter((deal) => ["Applied", "Shortlisted", "Negotiation"].includes(deal.stage)).length)} note="Application, shortlist or fee discussion" icon="clock" accent="bg-[#fde8e3] text-[#a33b22]" />
+                  <StatCard label="Completed" value={String(collaborations.filter((deal) => deal.stage === "Completed").length)} note="Sample completed collaborations" icon="check" accent="bg-[#eeeafa] text-[#5b4a8c]" />
+                </div>
+                <section className="overflow-hidden rounded-[26px] border border-[#e9ddc3] bg-white">
+                  <div className="flex flex-col gap-2 border-b border-[#f0e8d8] p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
+                    <div><h2 className="font-display text-xl font-semibold">Collaboration pipeline</h2><p className="mt-1 text-xs text-[#8a8178]">Sample deals · {filteredCollaborations.length} shown · No messages or payments are sent</p></div>
+                    <span className="w-fit rounded-full bg-[#fff1d7] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#8b570c]">Workflow preview</span>
+                  </div>
+                  <div className="grid gap-3 p-4 sm:p-5 xl:grid-cols-2">
+                    {filteredCollaborations.map((deal) => (
+                      <article key={deal.title} className="rounded-[22px] border border-[#eee5d5] bg-[#fffcf6] p-4 sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0"><p className="font-semibold">{deal.title}</p><p className="mt-1 text-xs text-[#8a8178]">{deal.brand} × {deal.creator}</p></div>
+                          <StatusPill value={deal.stage} />
+                        </div>
+                        <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-white p-3">
+                          <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8a8178]">Platform</p><p className="mt-1 text-xs font-semibold">{deal.platform}</p></div>
+                          <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8a8178]">Agreed / proposed fee</p><p className="mt-1 text-xs font-semibold">{deal.fee}</p></div>
+                        </div>
+                        <div className="mt-4">
+                          <div className="mb-2 flex items-center justify-between text-[11px]"><span className="font-semibold text-[#6f6862]">Workflow progress</span><span className="font-bold text-[#17452e]">{deal.progress}%</span></div>
+                          <div className="h-2 overflow-hidden rounded-full bg-[#eee8dc]"><div className="h-full rounded-full bg-[#17452e]" style={{ width: deal.progress + "%" }} /></div>
+                        </div>
+                        <p className="mt-4 border-t border-[#eee5d5] pt-3 text-xs leading-5 text-[#6f6862]"><span className="font-bold text-[#1c1917]">Next step:</span> {deal.nextStep}</p>
+                      </article>
+                    ))}
+                    {filteredCollaborations.length === 0 && <p className="col-span-full px-4 py-12 text-center text-sm text-[#8a8178]">No sample deals match your search.</p>}
+                  </div>
+                </section>
+                <p className="mt-4 rounded-xl bg-[#fff4de] p-4 text-xs leading-5 text-[#76501c]">This preview models the deal lifecycle only. The brand and creator still agree commercial terms directly; no escrow, payout, invoicing or payment processing is represented here.</p>
+              </>
+            )}
+
+            {section === "Agency Management" && (
+              <>
+                <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <StatCard label="Client accounts" value={String(agencyClients.length)} note="Synthetic agency accounts" icon="building" accent="bg-[#edf3e9] text-[#17452e]" />
+                  <StatCard label="Active accounts" value={String(agencyClients.filter((client) => client.status === "Active").length)} note="Illustrative active clients" icon="check" accent="bg-[#fff1d7] text-[#8b570c]" />
+                  <StatCard label="Projects shown" value={String(agencyProjects.length)} note="Sample delivery workstreams" icon="briefcase" accent="bg-[#fde8e3] text-[#a33b22]" />
+                  <StatCard label="Needs attention" value={String(agencyProjects.filter((project) => project.status === "Needs attention").length)} note="Sample project health" icon="alert" accent="bg-[#eeeafa] text-[#5b4a8c]" />
+                </div>
+                <div className="grid gap-5 xl:grid-cols-[1.05fr_1.35fr]">
+                  <section className="rounded-[26px] border border-[#e9ddc3] bg-white p-5 sm:p-6">
+                    <div className="mb-4"><h2 className="font-display text-xl font-semibold">Client accounts</h2><p className="mt-1 text-xs text-[#8a8178]">Account ownership and service scope · {filteredAgencyClients.length} shown</p></div>
+                    <div className="space-y-3">
+                      {filteredAgencyClients.map((client) => (
+                        <article key={client.name} className="rounded-2xl border border-[#eee5d5] p-4">
+                          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{client.name}</p><p className="mt-1 text-xs text-[#8a8178]">{client.category} · {client.location}</p></div><StatusPill value={client.status} /></div>
+                          <p className="mt-3 text-xs leading-5 text-[#6f6862]">{client.service}</p>
+                          <p className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-[#8a8178]">Account owner · {client.owner}</p>
+                        </article>
+                      ))}
+                      {filteredAgencyClients.length === 0 && <p className="py-10 text-center text-sm text-[#8a8178]">No sample accounts match your search.</p>}
+                    </div>
+                  </section>
+                  <section className="rounded-[26px] border border-[#e9ddc3] bg-white p-5 sm:p-6">
+                    <div className="mb-4"><h2 className="font-display text-xl font-semibold">Project delivery</h2><p className="mt-1 text-xs text-[#8a8178]">Service work, ownership and next milestone</p></div>
+                    <div className="space-y-3">
+                      {filteredAgencyProjects.map((project) => (
+                        <article key={project.name} className="rounded-2xl border border-[#eee5d5] p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="font-semibold">{project.name}</p><p className="mt-1 text-xs text-[#8a8178]">{project.client} · {project.service}</p></div><StatusPill value={project.status} /></div>
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e8d8] pt-3 text-[11px] text-[#6f6862]"><span>Owner: <strong className="text-[#1c1917]">{project.owner}</strong></span><span>Next milestone: <strong className="text-[#1c1917]">{project.due}</strong></span></div>
+                        </article>
+                      ))}
+                      {filteredAgencyProjects.length === 0 && <p className="py-10 text-center text-sm text-[#8a8178]">No sample projects match your search.</p>}
+                    </div>
+                  </section>
+                </div>
+                <p className="mt-4 rounded-xl bg-[#fff4de] p-4 text-xs leading-5 text-[#76501c]">Agency operations are shown as a planning surface. Client records, staff assignments, task updates, contracts and invoices are not connected or editable in this preview.</p>
+              </>
+            )}
+
             {section === "Brands" && (
               <div className="grid gap-4 lg:grid-cols-2">
                 {brands.map((brand) => (
@@ -508,7 +657,7 @@ export default function AdminPreviewWorkspace() {
               </section>
             )}
 
-            {!["Overview", "Creators", "Campaigns", "Brands", "Users", "Reports & moderation", "Analytics", "Admin & roles"].includes(section) && <EmptyModule section={section} />}
+            {!["Overview", "Creators", "Campaigns", "Collaborations & Deals", "Agency Management", "Brands", "Users", "Reports & moderation", "Analytics", "Admin & roles"].includes(section) && <EmptyModule section={section} />}
           </div>
 
           <footer className="border-t border-[#e9ddc3] px-4 py-5 text-center text-[10px] leading-5 text-[#8a8178] sm:px-6 lg:px-9">
