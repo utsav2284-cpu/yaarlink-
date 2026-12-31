@@ -29,7 +29,9 @@ The UI is intentionally editorial and warm rather than a generic blue-gradient S
 - Overview
 - Creators
 - Campaigns
+- Collaborations & Deals
 - Brands
+- Agency Management
 - Users
 - Reports & moderation
 - Analytics
@@ -44,7 +46,11 @@ The navigation is responsive, supports a mobile drawer, and keeps the active mod
 
 ## Preview data and safety
 
-All names, counts, reports, campaigns, charts and statuses shown on `/admin-preview` are synthetic examples. The page does not call Supabase, does not read Production or Preview records, and does not perform writes.
+All names, counts, reports, campaigns, collaboration deals, client accounts, projects, charts and statuses shown on `/admin-preview` are synthetic examples. The page does not call Supabase, does not read Production or Preview records, and does not perform writes.
+
+The Collaborations & Deals screen demonstrates the creator-brand lifecycle from application and shortlist through negotiation, delivery and completion. It does not send messages, handle payments, offer escrow or change a real deal.
+
+The Agency Management screen demonstrates client account ownership, service scope and project delivery tracking. It does not create real client records, assign staff, update tasks or issue contracts/invoices.
 
 Modules without an implemented and verified backend are visibly marked as foundation-only. Security/MFA, audit logs, notifications, settings and system health do not claim live status or allow privileged actions.
 
@@ -59,3 +65,19 @@ The existing authenticated `/admin` route, login, MFA, RPCs, session registratio
 - Modules without backend integration are explicitly non-operational.
 - No database migrations, schema changes or new database credentials are required by this UI.
 - Existing application startup uses a unique `SESSION_SECRET` scoped only to this Preview branch; it is not shared with Production.
+
+
+## Added Phase 2 modules
+
+### Collaborations & Deals
+- Collaboration pipeline with synthetic creator, brand, platform and fee examples.
+- Workflow progression for applied, shortlisted, negotiation, in-progress and completed stages.
+- Next-step labels and visual progress indicators.
+- Explicitly excludes payment processing and escrow because those are not part of the current marketplace workflow.
+
+### Agency Management
+- Synthetic client account list with service scope, location, account owner and status.
+- Project delivery list with service, owner, next milestone and health status.
+- Foundation for future CRM, team/task assignment and client delivery operations.
+
+Both additions are UI-only and remain on the preview branch.
