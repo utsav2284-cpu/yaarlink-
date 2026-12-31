@@ -34,9 +34,12 @@ import {
   ActivityBars,
   AdminIcon,
   DataTable,
+  DashboardHero,
   DetailList,
   EmptyState,
   FilterToolbar,
+  InteractiveChart,
+  MotionPageTransition,
   PageHeading,
   Pagination,
   SectionCard,
@@ -47,6 +50,7 @@ import {
   type DataColumn,
   type IconName,
 } from "./admin-preview-ui";
+import { ModuleSignature } from "./admin-preview-visuals";
 import styles from "./admin-preview.module.css";
 
 export type DetailState = {
@@ -64,7 +68,8 @@ export type ModuleViewProps = {
 };
 
 function ModuleHeading({ module, actions }: { module: AdminModuleDefinition; actions?: ReactNode }) {
-  return <PageHeading eyebrow={`${module.group} / synthetic workspace`} title={module.id === "overview" ? "Operations overview" : module.label} description={module.description} actions={actions} />;
+  if (module.id === "overview") return null;
+  return <><PageHeading eyebrow={`${module.group} / synthetic workspace`} title={module.label} description={module.description} actions={actions} /><ModuleSignature definition={module} /></>;
 }
 
 function DemoNote({ children }: { children: ReactNode }) {
@@ -89,17 +94,7 @@ function DetailNote({ children }: { children: ReactNode }) {
 }
 
 function TrendChart({ values, labels, label }: { values: number[]; labels: string[]; label: string }) {
-  const points = values.map((value, index) => `${20 + index * (260 / Math.max(values.length - 1, 1))},${150 - value * 1.15}`).join(" ");
-  return (
-    <div className={styles.trendChartWrap}>
-      <svg className={styles.trendChart} viewBox="0 0 300 170" role="img" aria-label={label}>
-        <path d="M20 30H280M20 75H280M20 120H280M20 150H280" className={styles.chartGrid} />
-        <polyline points={points} className={styles.trendLine} />
-        {values.map((value, index) => <circle key={labels[index] ?? index} cx={20 + index * (260 / Math.max(values.length - 1, 1))} cy={150 - value * 1.15} r="4" className={styles.trendPoint} />)}
-      </svg>
-      <div className={styles.chartLabels}>{labels.map((item) => <span key={item}>{item}</span>)}</div>
-    </div>
-  );
+  return <InteractiveChart values={values} labels={labels} label={label} />;
 }
 
 type DirectoryFilter<T> = {
@@ -193,7 +188,7 @@ function DirectoryView<T extends { id: string }>({
   );
 }
 
-function OverviewModule({ module, onNavigate }: ModuleViewProps) {
+function OverviewModule({ onNavigate }: ModuleViewProps) {
   const pendingReviews = CREATORS.filter((creator) => creator.status === "review").length + REPORTS.filter((report) => report.status === "open").length;
   const stats = [
     { label: "Demo creators", value: CREATORS.length, detail: "Synthetic directory", icon: "creators" as IconName, tone: "green" as const },
@@ -205,7 +200,7 @@ function OverviewModule({ module, onNavigate }: ModuleViewProps) {
   ];
   return (
     <>
-      <ModuleHeading module={module} actions={<button type="button" className={styles.buttonPrimary} onClick={() => onNavigate("reports")}>Open review queue<AdminIcon name="arrow" /></button>} />
+      <DashboardHero onNavigate={onNavigate} />
       <div className={`${styles.statsGrid} ${styles.statsGridSix}`}>{stats.map((stat) => <StatCard key={stat.label} {...stat} />)}</div>
       <div className={styles.dashboardGrid}>
         <SectionCard title="Marketplace pulse" description="Synthetic weekly activity across demo marketplace events." action={<span className={styles.subtleTag}>7-day view</span>}>
@@ -423,21 +418,24 @@ function HealthModule({ module, onNotice }: ModuleViewProps) {
 }
 
 export function AdminModuleView(props: ModuleViewProps) {
-  switch (props.module.id) {
-    case "overview": return <OverviewModule {...props} />;
-    case "creators": return <CreatorsModule {...props} />;
-    case "campaigns": return <CampaignsModule {...props} />;
-    case "deals": return <DealsModule {...props} />;
-    case "brands": return <BrandsModule {...props} />;
-    case "agency": return <AgencyModule {...props} />;
-    case "users": return <UsersModule {...props} />;
-    case "reports": return <ReportsModule {...props} />;
-    case "analytics": return <AnalyticsModule {...props} />;
-    case "roles": return <RolesModule {...props} />;
-    case "security": return <SecurityModule {...props} />;
-    case "audit": return <AuditModule {...props} />;
-    case "notifications": return <NotificationsModule {...props} />;
-    case "settings": return <SettingsModule {...props} />;
-    case "health": return <HealthModule {...props} />;
-  }
+  const content = (() => {
+    switch (props.module.id) {
+      case "overview": return <OverviewModule {...props} />;
+      case "creators": return <CreatorsModule {...props} />;
+      case "campaigns": return <CampaignsModule {...props} />;
+      case "deals": return <DealsModule {...props} />;
+      case "brands": return <BrandsModule {...props} />;
+      case "agency": return <AgencyModule {...props} />;
+      case "users": return <UsersModule {...props} />;
+      case "reports": return <ReportsModule {...props} />;
+      case "analytics": return <AnalyticsModule {...props} />;
+      case "roles": return <RolesModule {...props} />;
+      case "security": return <SecurityModule {...props} />;
+      case "audit": return <AuditModule {...props} />;
+      case "notifications": return <NotificationsModule {...props} />;
+      case "settings": return <SettingsModule {...props} />;
+      case "health": return <HealthModule {...props} />;
+    }
+  })();
+  return <MotionPageTransition key={props.module.id} moduleId={props.module.id}><div className={styles.moduleFrame} data-module={props.module.id}>{content}</div></MotionPageTransition>;
 }

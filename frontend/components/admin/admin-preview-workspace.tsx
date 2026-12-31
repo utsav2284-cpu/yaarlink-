@@ -16,6 +16,7 @@ import {
 export default function AdminPreviewWorkspace() {
   const [activeModule, setActiveModule] = useState<AdminModuleId>("overview");
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [detail, setDetail] = useState<DetailState | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,8 +75,9 @@ export default function AdminPreviewWorkspace() {
 
   return (
     <AdminLayout
-      sidebar={<AdminSidebar modules={ADMIN_MODULES} activeModule={activeModule} onNavigate={navigate} open={mobileNavigationOpen} onClose={() => setMobileNavigationOpen(false)} />}
-      header={<AdminHeader module={activeModuleDefinition} onOpenNavigation={() => setMobileNavigationOpen(true)} onReset={() => setResetOpen(true)} navigationOpen={mobileNavigationOpen} />}
+      sidebarCollapsed={sidebarCollapsed}
+      sidebar={<AdminSidebar modules={ADMIN_MODULES} activeModule={activeModule} onNavigate={navigate} open={mobileNavigationOpen} onClose={() => setMobileNavigationOpen(false)} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((current) => !current)} />}
+      header={<AdminHeader module={activeModuleDefinition} onOpenNavigation={() => setMobileNavigationOpen(true)} onReset={() => setResetOpen(true)} onNavigate={navigate} navigationOpen={mobileNavigationOpen} />}
     >
       <DemoModeBanner />
       {notice && <LocalNotice message={notice} onDismiss={() => setNotice(null)} />}

@@ -3,13 +3,20 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { BrandMark } from "@/frontend/components/Logo";
 import {
+  ADMIN_MODULES,
   MODULE_GROUPS,
+  NOTIFICATIONS,
   type AdminModuleDefinition,
   type AdminModuleId,
 } from "./admin-preview-data";
@@ -58,7 +65,8 @@ export type IconName =
   | "lock"
   | "bell"
   | "grid"
-  | "sliders";
+  | "sliders"
+  | "sparkles";
 
 const iconPaths: Record<IconName, ReactNode> = {
   overview: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
@@ -104,6 +112,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   sliders: <><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" fill="currentColor" /><circle cx="15" cy="12" r="2" fill="currentColor" /><circle cx="7" cy="18" r="2" fill="currentColor" /></>,
+  sparkles: <><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z" /><path d="m19 14 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14ZM5 14l.7 1.8L7.5 16.5l-1.8.7L5 19l-.7-1.8-1.8-.7 1.8-.7L5 14Z" /></>,
 };
 
 export function AdminIcon({ name, className = "" }: { name: IconName; className?: string }) {
@@ -142,10 +151,11 @@ export const MODULE_ICONS: Record<AdminModuleId, IconName> = {
   health: "health",
 };
 
-export function AdminLayout({ sidebar, header, children }: { sidebar: ReactNode; header: ReactNode; children: ReactNode }) {
+export function AdminLayout({ sidebar, header, children, sidebarCollapsed = false }: { sidebar: ReactNode; header: ReactNode; children: ReactNode; sidebarCollapsed?: boolean }) {
   return (
     <div className={styles.adminPreview} data-admin-preview="true">
-      <div className={styles.adminShell}>
+      <div className={styles.adminAmbient} aria-hidden="true"><span /><span /><span /></div>
+      <div className={`${styles.adminShell} ${sidebarCollapsed ? styles.shellCollapsed : ""}`}>
         {sidebar}
         <div className={styles.adminBody}>
           {header}
@@ -162,30 +172,38 @@ export function AdminSidebar({
   onNavigate,
   open,
   onClose,
+  collapsed = false,
+  onToggleCollapse,
 }: {
   modules: AdminModuleDefinition[];
   activeModule: AdminModuleId;
   onNavigate: (id: AdminModuleId) => void;
   open: boolean;
   onClose: () => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }) {
   return (
     <>
       {open && <button type="button" className={styles.sidebarBackdrop} aria-label="Close admin navigation" onClick={onClose} />}
-      <aside id="admin-preview-navigation" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ""}`} aria-label="Admin preview navigation">
+      <aside id="admin-preview-navigation" className={`${styles.sidebar} ${open ? styles.sidebarOpen : ""} ${collapsed ? styles.sidebarCollapsed : ""}`} aria-label="Admin preview navigation">
+        <div className={styles.sidebarGlow} aria-hidden="true" />
         <div className={styles.sidebarTop}>
           <div className={styles.brandLockup}>
-            <BrandMark />
-            <div>
+            <BrandMark className={styles.brandMark} />
+            <div className={styles.brandText}>
               <div className={styles.brandName}>yaar<span>link</span></div>
               <div className={styles.brandSubtitle}>operations / admin</div>
             </div>
           </div>
-          <button type="button" className={styles.sidebarClose} onClick={onClose} aria-label="Close admin navigation">
-            <AdminIcon name="close" />
-          </button>
+          <div className={styles.sidebarTopActions}>
+            {onToggleCollapse && <button type="button" className={styles.sidebarCollapse} onClick={onToggleCollapse} aria-label={collapsed ? "Expand admin navigation" : "Collapse admin navigation"} aria-expanded={!collapsed} title={collapsed ? "Expand navigation" : "Collapse navigation"}><AdminIcon name="chevron" /></button>}
+            <button type="button" className={styles.sidebarClose} onClick={onClose} aria-label="Close admin navigation">
+              <AdminIcon name="close" />
+            </button>
+          </div>
         </div>
-        <div className={styles.workspaceLabel}><span className={styles.liveDot} /> SYNTHETIC WORKSPACE</div>
+        <div className={styles.workspaceLabel}><span className={styles.liveDot} /><span>SYNTHETIC WORKSPACE</span></div>
         <nav className={styles.sidebarNav} aria-label="Admin modules">
           {MODULE_GROUPS.map((group) => (
             <div className={styles.navGroup} key={group}>
@@ -198,11 +216,13 @@ export function AdminSidebar({
                       type="button"
                       key={module.id}
                       className={`${styles.navItem} ${active ? styles.navItemActive : ""}`}
+                      aria-label={module.label}
                       aria-current={active ? "page" : undefined}
+                      title={collapsed ? module.label : undefined}
                       onClick={() => onNavigate(module.id)}
                     >
-                      <AdminIcon name={MODULE_ICONS[module.id]} />
-                      <span>{module.label}</span>
+                      <span className={styles.navIcon}><AdminIcon name={MODULE_ICONS[module.id]} /></span>
+                      <span className={styles.navLabel}>{module.label}</span>
                       {active && <span className={styles.navActiveDot} aria-hidden="true" />}
                     </button>
                   );
@@ -213,7 +233,7 @@ export function AdminSidebar({
         </nav>
         <div className={styles.sidebarFooter}>
           <div className={styles.sidebarDemoIcon}><AdminIcon name="shield" /></div>
-          <div>
+          <div className={styles.sidebarFooterCopy}>
             <strong>Demo boundary</strong>
             <p>Synthetic records only.<br />Production is not connected.</p>
           </div>
@@ -223,17 +243,53 @@ export function AdminSidebar({
   );
 }
 
+function usePopoverDismiss(open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+}
+
 export function AdminHeader({
   module,
   onOpenNavigation,
   onReset,
+  onNavigate,
   navigationOpen,
 }: {
   module: AdminModuleDefinition;
   onOpenNavigation: () => void;
   onReset: () => void;
+  onNavigate: (id: AdminModuleId) => void;
   navigationOpen: boolean;
 }) {
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const normalizedQuery = query.trim().toLowerCase();
+  const searchResults = useMemo(() => normalizedQuery
+    ? ADMIN_MODULES.filter((item) => `${item.label} ${item.group} ${item.description}`.toLowerCase().includes(normalizedQuery)).slice(0, 5)
+    : [], [normalizedQuery]);
+  usePopoverDismiss(notificationsOpen, () => setNotificationsOpen(false));
+  usePopoverDismiss(profileOpen, () => setProfileOpen(false));
+
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    const firstResult = searchResults[0];
+    if (!firstResult) return;
+    onNavigate(firstResult.id);
+    setQuery("");
+    setSearchOpen(false);
+  };
+
   return (
     <header className={styles.adminHeader}>
       <div className={styles.headerLeft}>
@@ -243,11 +299,64 @@ export function AdminHeader({
         <div className={styles.breadcrumb}><span>YaarLink</span><AdminIcon name="chevron" /><span>Admin preview</span><AdminIcon name="chevron" /><strong>{module.label}</strong></div>
       </div>
       <div className={styles.headerActions}>
+        <div className={styles.headerSearch} onKeyDown={(event) => { if (event.key === "Escape") setSearchOpen(false); }}>
+          <form onSubmit={submitSearch} role="search">
+            <AdminIcon name="search" />
+            <input
+              type="text"
+              role="combobox"
+              aria-label="Search admin workspaces"
+              aria-autocomplete="list"
+              aria-expanded={searchOpen && normalizedQuery.length > 0}
+              aria-controls="admin-workspace-search-results"
+              placeholder="Jump to a workspace…"
+              value={query}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }}
+            />
+            <kbd>↵</kbd>
+          </form>
+          {searchOpen && normalizedQuery && <div id="admin-workspace-search-results" className={styles.workspaceSearchResults} role="listbox" aria-label="Workspace search results">
+            {searchResults.length ? searchResults.map((result) => <button type="button" role="option" aria-selected="false" key={result.id} onClick={() => { onNavigate(result.id); setQuery(""); setSearchOpen(false); }}><span className={styles.searchResultIcon}><AdminIcon name={MODULE_ICONS[result.id]} /></span><span><strong>{result.label}</strong><small>{result.group} · synthetic workspace</small></span><AdminIcon name="arrow" /></button>) : <p>No workspace matches “{query}”.</p>}
+          </div>}
+        </div>
         <span className={styles.headerDemoBadge}><span className={styles.liveDot} /> Demo only</span>
-        <button type="button" className={styles.headerReset} onClick={onReset}><AdminIcon name="refresh" /><span>Reset demo</span></button>
-        <div className={styles.operatorAvatar} aria-label="Synthetic preview operator">OP</div>
+        <div className={styles.headerPopoverWrap}>
+          <button type="button" className={styles.headerIconButton} aria-label="Open notifications" aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((current) => !current); setProfileOpen(false); setSearchOpen(false); }}><AdminIcon name="bell" /><span className={styles.notificationCount}>3</span></button>
+          <NotificationPanel open={notificationsOpen} onClose={() => setNotificationsOpen(false)} onNavigate={onNavigate} />
+        </div>
+        <button type="button" className={styles.headerReset} onClick={onReset} aria-label="Reset demo"><AdminIcon name="refresh" /><span>Reset demo</span></button>
+        <div className={styles.headerPopoverWrap}>
+          <button type="button" className={styles.operatorAvatar} aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => { setProfileOpen((current) => !current); setNotificationsOpen(false); setSearchOpen(false); }}>OP</button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} onReset={() => { setProfileOpen(false); onReset(); }} />
+        </div>
       </div>
     </header>
+  );
+}
+
+export function NotificationPanel({ open, onClose, onNavigate }: { open: boolean; onClose: () => void; onNavigate: (id: AdminModuleId) => void }) {
+  if (!open) return null;
+  return (
+    <aside className={styles.notificationPanel} role="dialog" aria-label="Synthetic notifications">
+      <div className={styles.popoverHeader}><div><p className={styles.eyebrow}>Local inbox</p><h2>Notifications</h2></div><span>3 demo</span></div>
+      <div className={styles.notificationPreviewList}>{NOTIFICATIONS.slice(0, 3).map((notification) => <div key={notification.id}><span className={styles.notificationPreviewIcon}><AdminIcon name={notification.category === "Security" ? "shield" : notification.category === "Agency" ? "agency" : "bell"} /></span><div><strong>{notification.title}</strong><small>{notification.created} · {notification.delivery}</small></div><StatusBadge status={notification.status} /></div>)}</div>
+      <button type="button" className={styles.popoverAction} onClick={() => { onNavigate("notifications"); onClose(); }}>Open notification centre<AdminIcon name="arrow" /></button>
+      <p className={styles.popoverFootnote}>Synthetic activity only. No messages are sent.</p>
+    </aside>
+  );
+}
+
+export function ProfileMenu({ open, onClose, onReset }: { open: boolean; onClose: () => void; onReset: () => void }) {
+  if (!open) return null;
+  return (
+    <div className={styles.profileMenu} role="menu" aria-label="Synthetic operator menu">
+      <div className={styles.profileMenuIdentity}><span className={styles.profileMenuAvatar}>MD</span><div><strong>Meera Demo</strong><small>Preview operator · synthetic</small></div></div>
+      <div className={styles.profileMenuMeta}><AdminIcon name="shield" /><span>Local session only<br /><small>No live admin identity is connected.</small></span></div>
+      <button type="button" role="menuitem" onClick={onReset}><AdminIcon name="refresh" />Reset demo workspace</button>
+      <button type="button" role="menuitem" disabled><AdminIcon name="settings" />Account settings <span>demo only</span></button>
+      <button type="button" role="menuitem" onClick={onClose}><AdminIcon name="close" />Close menu</button>
+    </div>
   );
 }
 
@@ -290,13 +399,98 @@ export function SectionCard({ title, description, action, children, className = 
   );
 }
 
-export function StatCard({ label, value, detail, icon, tone = "default" }: { label: string; value: string | number; detail?: string; icon?: IconName; tone?: "default" | "green" | "terracotta" | "sun" | "muted" }) {
+export type StatTone = "default" | "green" | "terracotta" | "sun" | "muted";
+
+export function AnimatedStatCard({ label, value, detail, icon, tone = "default", spark }: { label: string; value: string | number; detail?: string; icon?: IconName; tone?: StatTone; spark?: number[] }) {
+  const numericValue = typeof value === "number" ? value : null;
+  const [displayValue, setDisplayValue] = useState<string | number>(value);
+  useEffect(() => {
+    if (numericValue === null) return;
+    let frame = 0;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      frame = requestAnimationFrame(() => setDisplayValue(numericValue));
+      return () => cancelAnimationFrame(frame);
+    }
+    let startedAt = 0;
+    const tick = (now: number) => {
+      if (!startedAt) startedAt = now;
+      const progress = Math.min((now - startedAt) / 650, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayValue(Math.round(numericValue * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame((now) => {
+      startedAt = now;
+      setDisplayValue(0);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [numericValue, value]);
+  const trend = spark ?? (tone === "terracotta" ? [18, 26, 22, 38, 44, 52] : tone === "sun" ? [24, 20, 32, 36, 42, 48] : [20, 28, 25, 36, 42, 50]);
+  const points = trend.map((point, index) => `${index * 20},${34 - point * 0.45}`).join(" ");
   return (
-    <article className={`${styles.statCard} ${styles[`stat-${tone}`]}`}>
-      <div className={styles.statTop}><span>{label}</span>{icon && <AdminIcon name={icon} />}</div>
-      <strong>{value}</strong>
+    <article className={`${styles.statCard} ${styles[`stat-${tone}`]}`} style={{ "--stat-index": 0 } as CSSProperties} aria-label={`${label}: ${value}`}>
+      <div className={styles.statTop}><span>{label}</span>{icon && <span className={styles.statIcon}><AdminIcon name={icon} /></span>}</div>
+      <div className={styles.statValueRow}><strong>{typeof displayValue === "number" ? displayValue.toLocaleString("en-IN") : displayValue}</strong><span className={styles.statTrend} aria-hidden="true"><svg viewBox="0 0 100 36" preserveAspectRatio="none"><polyline points={points} /></svg></span></div>
       {detail && <p>{detail}</p>}
+      <span className={styles.statCorner} aria-hidden="true" />
     </article>
+  );
+}
+
+export function StatCard(props: { label: string; value: string | number; detail?: string; icon?: IconName; tone?: StatTone }) {
+  return <AnimatedStatCard {...props} />;
+}
+
+export function FloatingVisual() {
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.innerWidth < 768) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    event.currentTarget.style.setProperty("--tilt-x", `${(-y * 7).toFixed(2)}deg`);
+    event.currentTarget.style.setProperty("--tilt-y", `${(x * 9).toFixed(2)}deg`);
+  };
+  const resetTilt = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.currentTarget.style.setProperty("--tilt-x", "0deg");
+    event.currentTarget.style.setProperty("--tilt-y", "0deg");
+  };
+  return (
+    <div className={styles.floatingVisual} role="img" aria-label="Synthetic YaarLink ecosystem connecting creators, brands, campaigns and collaborations" onPointerMove={handlePointerMove} onPointerLeave={resetTilt}>
+      <div className={styles.visualScene} aria-hidden="true">
+        <svg viewBox="0 0 520 360" className={styles.ecosystemSvg}>
+          <defs><radialGradient id="admin-orbit-glow"><stop offset="0%" stopColor="#ffc53d" stopOpacity=".32" /><stop offset="100%" stopColor="#ffc53d" stopOpacity="0" /></radialGradient></defs>
+          <circle cx="260" cy="180" r="154" fill="url(#admin-orbit-glow)" />
+          <ellipse cx="260" cy="180" rx="190" ry="105" className={styles.orbitLine} transform="rotate(-18 260 180)" />
+          <ellipse cx="260" cy="180" rx="145" ry="145" className={styles.orbitLine} transform="rotate(24 260 180)" />
+          <path d="M260 180 102 102M260 180 414 102M260 180 112 274M260 180 414 274" className={styles.connectionLine} />
+          <circle cx="102" cy="102" r="9" className={styles.nodeSun} /><circle cx="414" cy="102" r="9" className={styles.nodeTerracotta} /><circle cx="112" cy="274" r="9" className={styles.nodePaper} /><circle cx="414" cy="274" r="9" className={styles.nodeSun} />
+          <circle cx="260" cy="180" r="54" className={styles.coreOrbit} /><circle cx="260" cy="180" r="38" className={styles.coreOrbitInner} />
+        </svg>
+        <span className={styles.visualCore}><BrandMark className={styles.visualBrandMark} /><strong>yaarlink</strong><small>ecosystem</small></span>
+        <span className={`${styles.floatCard} ${styles.floatCardCreator}`}><span><AdminIcon name="creators" /></span><div><strong>Creators</strong><small>8 synthetic profiles</small></div></span>
+        <span className={`${styles.floatCard} ${styles.floatCardBrand}`}><span><AdminIcon name="brands" /></span><div><strong>Brands</strong><small>6 demo partners</small></div></span>
+        <span className={`${styles.floatCard} ${styles.floatCardCampaign}`}><span><AdminIcon name="campaigns" /></span><div><strong>Campaigns</strong><small>6 live briefs</small></div></span>
+        <span className={`${styles.floatCard} ${styles.floatCardDeal}`}><span><AdminIcon name="deals" /></span><div><strong>Deals</strong><small>7-stage pipeline</small></div></span>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardHero({ onNavigate }: { onNavigate: (id: AdminModuleId) => void }) {
+  return (
+    <section className={styles.dashboardHero} aria-labelledby="dashboard-hero-title">
+      <div className={styles.heroCopy}>
+        <p className={styles.heroEyebrow}><AdminIcon name="sparkles" /> YaarLink / operations studio</p>
+        <h1 id="dashboard-hero-title">Operations overview</h1>
+        <p className={styles.heroStatement}>Every connection, <span>in motion.</span></p>
+        <p className={styles.heroDescription}>Welcome back to a warmer, clearer view of your marketplace. Follow the people, campaigns and collaborations moving your synthetic workspace forward.</p>
+        <div className={styles.heroActions}><button type="button" className={styles.buttonSun} onClick={() => onNavigate("creators")}>Explore creators<AdminIcon name="arrow" /></button><button type="button" className={styles.buttonGhost} onClick={() => onNavigate("deals")}>View deal pipeline<AdminIcon name="arrow" /></button></div>
+        <div className={styles.heroMeta}><span><i className={styles.liveDot} />15 synthetic modules</span><span>Local workspace · no live data</span></div>
+      </div>
+      <FloatingVisual />
+      <div className={styles.heroFooter}><span><AdminIcon name="sparkles" /> Designed for human operations</span><span>Paper · Leaf · Sun · Terracotta</span></div>
+    </section>
   );
 }
 
@@ -352,6 +546,7 @@ export function DataTable<T extends { id: string }>({ columns, rows, onView, vie
   return (
     <div className={styles.tableScroll}>
       <table className={styles.dataTable}>
+        <caption className={styles.srOnly}>Synthetic records for local demonstration</caption>
         <thead><tr>{columns.map((column) => <th key={column.label} className={column.className}>{column.label}</th>)}{onView && <th><span className={styles.srOnly}>Actions</span></th>}</tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>{columns.map((column) => <td key={column.label} className={column.className}>{column.render(row)}</td>)}{onView && <td className={styles.rowAction}><button type="button" onClick={() => onView(row)} aria-label={`${viewLabel} for ${row.id}`}>{viewLabel}<AdminIcon name="chevron" /></button></td>}</tr>)}</tbody>
       </table>
@@ -449,8 +644,58 @@ export function Pagination({ page, pageCount, total, pageSize, onPageChange }: {
   );
 }
 
+export function InteractiveChart({ values, labels, label, variant = "line", accent = "green" }: { values: number[]; labels: string[]; label: string; variant?: "line" | "bars"; accent?: "green" | "terracotta" | "sun" }) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const gradientId = `chart-gradient-${useId().replace(/:/g, "")}`;
+  const width = 640;
+  const height = 220;
+  const left = 44;
+  const right = 18;
+  const top = 18;
+  const bottom = 38;
+  const baseY = height - bottom;
+  const plotWidth = width - left - right;
+  const plotHeight = baseY - top;
+  const maxValue = Math.max(...values, 1);
+  const scaleMax = Math.max(10, Math.ceil(maxValue * 1.15));
+  const xFor = (index: number) => left + (values.length <= 1 ? plotWidth / 2 : index * (plotWidth / (values.length - 1)));
+  const yFor = (value: number) => top + (1 - value / scaleMax) * plotHeight;
+  const points = values.map((value, index) => `${xFor(index)},${yFor(value)}`).join(" ");
+  const areaPath = values.length ? `M ${xFor(0)} ${baseY} L ${values.map((value, index) => `${xFor(index)} ${yFor(value)}`).join(" L ")} L ${xFor(values.length - 1)} ${baseY} Z` : "";
+  const linePath = values.map((value, index) => `${index === 0 ? "M" : "L"} ${xFor(index)} ${yFor(value)}`).join(" ");
+  const accentColor = accent === "terracotta" ? "#c7431f" : accent === "sun" ? "#d99a12" : "#17452e";
+  const activeValue = activeIndex === null ? null : values[activeIndex];
+  const activeLabel = activeIndex === null ? null : labels[activeIndex];
+  const showPoint = (index: number) => setActiveIndex(index);
+  const hidePoint = () => setActiveIndex(null);
+  return (
+    <div className={styles.interactiveChart}>
+      <div className={styles.chartTopline}><span><i style={{ background: accentColor }} />Synthetic series</span><span>{values.length} periods</span></div>
+      <div className={styles.chartCanvas}>
+        <svg viewBox={`0 0 ${width} ${height}`} className={styles.interactiveChartSvg} role="img" aria-label={label} onMouseLeave={hidePoint}>
+          <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={accentColor} stopOpacity=".28" /><stop offset="100%" stopColor={accentColor} stopOpacity="0" /></linearGradient></defs>
+          <title>{label}</title>
+          {[0, 0.5, 1].map((fraction) => { const y = top + plotHeight * fraction; const value = Math.round(scaleMax * (1 - fraction)); return <g key={fraction}><line x1={left} x2={width - right} y1={y} y2={y} className={styles.chartAxisLine} /><text x={left - 10} y={y + 4} textAnchor="end" className={styles.chartAxisText}>{value}</text></g>; })}
+          {variant === "bars" ? values.map((value, index) => { const barWidth = Math.min(54, (plotWidth / values.length) * 0.56); const x = xFor(index) - barWidth / 2; const y = yFor(value); return <rect key={labels[index] ?? index} x={x} y={y} width={barWidth} height={Math.max(4, baseY - y)} rx="7" fill={accentColor} className={styles.chartBar} tabIndex={0} aria-label={`${labels[index] ?? index}: ${value}`} onMouseEnter={() => showPoint(index)} onFocus={() => showPoint(index)} onBlur={hidePoint}><title>{`${labels[index] ?? index}: ${value}`}</title></rect>; }) : <><path d={areaPath} fill={`url(#${gradientId})`} className={styles.chartArea} /><path d={linePath} fill="none" stroke={accentColor} className={styles.chartLine} />{values.map((value, index) => <circle key={labels[index] ?? index} cx={xFor(index)} cy={yFor(value)} r="5" fill={accentColor} className={styles.chartPoint} tabIndex={0} aria-label={`${labels[index] ?? index}: ${value}`} onMouseEnter={() => showPoint(index)} onFocus={() => showPoint(index)} onBlur={hidePoint}><title>{`${labels[index] ?? index}: ${value}`}</title></circle>)}</>}
+          {labels.map((item, index) => <text key={item} x={xFor(index)} y={height - 12} textAnchor="middle" className={styles.chartAxisText}>{item}</text>)}
+        </svg>
+        {activeIndex !== null && activeValue !== null && activeLabel && <div className={styles.chartTooltip} style={{ left: `${Math.min(86, Math.max(14, (xFor(activeIndex) / width) * 100))}%`, top: `${(yFor(activeValue) / height) * 100}%` }}><strong>{activeLabel}</strong><span>{activeValue} synthetic</span></div>}
+      </div>
+      <div className={styles.chartFootnote}><span><i style={{ background: accentColor }} />Synthetic data</span><span>Hover or focus a point for detail</span></div>
+    </div>
+  );
+}
+
 export function ActivityBars({ values, labels, label }: { values: number[]; labels: string[]; label: string }) {
-  return <div className={styles.activityBars} role="img" aria-label={label}>{values.map((value, index) => <div className={styles.barColumn} key={labels[index] ?? index}><span className={styles.barValue}>{value}</span><div className={styles.barTrack}><span className={styles.barFill} style={{ height: `${Math.max(8, Math.min(value, 100))}%` }} /></div><span className={styles.barLabel}>{labels[index]}</span></div>)}</div>;
+  return <InteractiveChart values={values} labels={labels} label={label} variant="bars" />;
+}
+
+export function MotionPageTransition({ moduleId, children }: { moduleId: AdminModuleId; children: ReactNode }) {
+  return <div className={styles.pageTransition} data-module-transition={moduleId}>{children}</div>;
+}
+
+export function LoadingSkeleton({ rows = 3 }: { rows?: number }) {
+  return <div className={styles.loadingSkeleton} aria-label="Loading synthetic preview" aria-busy="true">{Array.from({ length: rows }, (_, index) => <div key={index}><span /><span /><span /></div>)}</div>;
 }
 
 export function DetailList({ items }: { items: { label: string; value: ReactNode }[] }) {
