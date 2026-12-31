@@ -12,7 +12,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs && npm run test:admin-routes",
+    "test:admin-routes": "tsx --test tests/admin-route-handler.test.mts tests/admin-supabase-service.test.mts",
     "test:health": "node --experimental-strip-types --test tests/health-diagnostics.test.mjs",
     "db:check": "drizzle-kit check --config=drizzle.config.json",
     "db:generate": "drizzle-kit generate --config=drizzle.config.json",
@@ -50,6 +51,7 @@
     "playwright-core": "1.56.1",
     "postcss": "8.5.32",
     "tailwindcss": "4.1.17",
+    "tsx": "4.23.15",
     "typescript": "5.9.3"
   },
   "overrides": {

@@ -1,13 +1,53 @@
-export type AdminRow = Record<string, string | number | boolean | null>;
+import {
+  ADMIN_MODULE_BY_ID,
+  ADMIN_MODULE_DEFINITIONS,
+  type AdminModuleId,
+} from "../../../shared/admin-modules.ts";
+
+export { ADMIN_MODULE_DEFINITIONS } from "../../../shared/admin-modules.ts";
+
+export type AdminRow = Record<string, unknown>;
 export type ReviewKind = "creator" | "campaign";
 export type ReviewAction = "approve" | "reject";
-export type AdminSection = "Overview" | "Creators" | "Campaigns";
+export type AdminSection = (typeof ADMIN_MODULE_DEFINITIONS)[number]["label"];
 
-/** Only modules backed by the existing authenticated marketplace RPCs are active. */
-export const ADMIN_SECTIONS = ["Overview", "Creators", "Campaigns"] as const;
+/** Every item is a real module; no navigation label is a queue alias. */
+export const ADMIN_SECTIONS = ADMIN_MODULE_DEFINITIONS.map((definition) => definition.label) as AdminSection[];
 export const CREATOR_TABS = ["all", "pending", "approved", "rejected", "suspended", "incomplete"] as const;
 export const CAMPAIGN_TABS = ["all", "pending", "open", "rejected", "paused", "closed", "expired"] as const;
 export const QUEUE_ROW_LIMIT = 200;
+
+export type AdminCapability = "connected" | "partial" | "unsupported" | "unavailable";
+export type AdminModuleStatus = "ready" | "empty" | "unavailable" | "error";
+export type AdminModuleFilters = { query: string; tab: string; from: string; to: string; page: number };
+export type AdminSummaryItem = {
+  label: string;
+  value: string | number | null;
+  detail?: string;
+  tone?: "green" | "terracotta" | "sun" | "muted";
+};
+export type AdminModulePayload = {
+  module: AdminModuleId;
+  status: AdminModuleStatus;
+  capability: AdminCapability;
+  message?: string;
+  code?: string;
+  rows: AdminRow[];
+  summary?: AdminSummaryItem[];
+  filters?: { statuses?: string[]; actions?: string[] };
+  pagination?: { page: number; pageSize: number; total: number; totalPages: number };
+  data?: Record<string, unknown>;
+};
+
+export function adminSectionId(section: AdminSection): AdminModuleId {
+  const definition = ADMIN_MODULE_DEFINITIONS.find((item) => item.label === section);
+  if (!definition) throw new Error(`Unknown admin module: ${section}`);
+  return definition.id;
+}
+
+export function adminSectionFromId(id: AdminModuleId): AdminSection {
+  return ADMIN_MODULE_BY_ID[id].label;
+}
 
 export function textValue(row: AdminRow, key: string): string {
   const value = row[key];
@@ -37,6 +77,15 @@ export function filterQueue(rows: AdminRow[], tab: string, query: string): Admin
   });
 }
 
+export function filterRecords(rows: AdminRow[], tab: string, query: string, statusKey = "status"): AdminRow[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return rows.filter((row) => {
+    const matchesTab = tab === "all" || !tab || textValue(row, statusKey) === tab;
+    const matchesQuery = !normalizedQuery || JSON.stringify(row).toLowerCase().includes(normalizedQuery);
+    return matchesTab && matchesQuery;
+  });
+}
+
 export function queueCounts(rows: AdminRow[]) {
   return {
     returned: rows.length,
@@ -51,9 +100,9 @@ export function tabLabel(tab: string): string {
 }
 
 export function statusTone(status: string): "green" | "amber" | "red" | "neutral" {
-  if (["approved", "open", "active", "verified"].includes(status)) return "green";
-  if (["pending", "incomplete", "paused", "expired"].includes(status)) return "amber";
-  if (["rejected", "suspended", "failed"].includes(status)) return "red";
+  if (["approved", "open", "active", "verified", "resolved", "success", "ok", "connected"].includes(status)) return "green";
+  if (["pending", "incomplete", "paused", "expired", "queued", "reviewing", "degraded", "partial"].includes(status)) return "amber";
+  if (["rejected", "suspended", "failed", "dismissed", "error", "unavailable"].includes(status)) return "red";
   return "neutral";
 }
 
@@ -76,7 +125,7 @@ const fieldLabels: Record<string, string> = {
   display_name: "Creator name",
   title: "Campaign title",
   business_name: "Business",
-  status: "Queue status",
+  status: "Status",
   verification_status: "Verification",
   platform: "Platform",
   category: "Category",
@@ -93,19 +142,65 @@ const fieldLabels: Record<string, string> = {
   website: "Website",
   expires_at: "Expires at",
   created_at: "Created at",
+  name: "Name",
+  email: "Email",
+  role: "Role",
+  quote_amount: "Proposed quote (INR)",
+  proposed_timeline_days: "Proposed timeline (days)",
+  proposed_timeline: "Proposed timeline",
+  decision_note: "Decision note",
+  reason: "Reason",
+  details: "Report details",
+  admin_note: "Moderation note",
+  resolved_at: "Resolved at",
+  target_type: "Target type",
+  target_id: "Target ID",
+  target_title: "Target",
+  campaign_title: "Campaign",
+  creator_name: "Creator",
+  application_status: "Application status",
+  read_at: "Read at",
+  kind: "Kind",
+  actor_name: "Actor",
+  session_id: "Session ID",
+  last_seen_at: "Last seen",
+  revoked_at: "Revoked at",
+  event_type: "Event",
+  severity: "Severity",
+  action: "Action",
+  resource_type: "Resource type",
+  resource_id: "Resource ID",
+  outcome: "Outcome",
+  occurred_at: "Occurred at",
+  request_id: "Request ID",
+  default_expiry_days: "Default expiry (days)",
+  max_expiry_days: "Maximum expiry (days)",
 };
 
-export function formatRecordValue(key: string, value: AdminRow[string]): string {
+export function formatRecordValue(key: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "Not provided";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (["followers", "budget"].includes(key) && typeof value === "number") return value.toLocaleString("en-IN");
+  if (["followers", "budget", "quote_amount"].includes(key) && typeof value === "number") return value.toLocaleString("en-IN");
+  if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
 
-export function recordFields(row: AdminRow): { key: string; label: string; value: string }[] {
-  return Object.entries(row).map(([key, value]) => ({
+export function recordFields(row: AdminRow, allowedKeys?: readonly string[]): { key: string; label: string; value: string }[] {
+  const entries = allowedKeys
+    ? allowedKeys.filter((key) => Object.prototype.hasOwnProperty.call(row, key)).map((key) => [key, row[key]] as const)
+    : Object.entries(row);
+  return entries.map(([key, value]) => ({
     key,
     label: fieldLabels[key] ?? key.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
     value: formatRecordValue(key, value),
   }));
+}
+
+/** CSV is generated only from an authorized server response. */
+export function adminRowsToCsv(rows: AdminRow[], columns: readonly string[]): string {
+  const escape = (value: unknown) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  return [columns.join(","), ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))].join("\r\n");
 }

@@ -69,10 +69,11 @@
 .sidebarBackdrop { display: none; }
 .workspaceLabel { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; margin: 0 6px 24px; color: rgba(255, 251, 241, .62); font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .liveDot { display: inline-block; width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--admin-sun); box-shadow: 0 0 0 3px rgba(255, 197, 61, .12); }
-.sidebarNav { position: relative; z-index: 1; display: grid; gap: 20px; }
-.navGroupLabel { margin: 0 11px 8px; color: rgba(255, 251, 241, .4); font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
-.navItems { display: grid; gap: 4px; }
-.navItem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 7px 9px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: rgba(255, 251, 241, .72); text-align: left; font-size: 12px; font-weight: 650; line-height: 1.25; transition: transform .2s ease, background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.sidebarNav { position: relative; z-index: 1; display: grid; gap: 13px; }
+.navGroup { display: grid; gap: 4px; }
+.navGroupLabel { margin: 0 11px 5px; color: rgba(255, 251, 241, .4); font-size: 9px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.navItems { display: grid; gap: 3px; }
+.navItem { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 39px; padding: 5px 8px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: rgba(255, 251, 241, .72); text-align: left; font-size: 11px; font-weight: 650; line-height: 1.25; transition: transform .2s ease, background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease; }
 .navItem:hover { transform: translateX(2px); background: rgba(255, 251, 241, .09); color: var(--admin-paper); }
 .navItemActive { border-color: rgba(255, 197, 61, .8); background: var(--admin-sun); color: var(--admin-ink); box-shadow: 0 8px 22px -12px rgba(255, 197, 61, .7), inset 0 1px 0 rgba(255, 255, 255, .35); }
 .navItemActive:hover { transform: translateX(2px); background: var(--admin-sun); color: var(--admin-ink); }
