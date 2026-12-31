@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  decideMarketplace,
+  getMarketplaceQueue,
   getAdminDirectory,
   getSecurityOverview,
   revokeAdminSession,
@@ -106,4 +108,86 @@ test("Production-only unsupported operations fail closed without calling a Previ
   await expectAdminError(setAdminRole(context, { userId: "11111111-1111-4111-8111-111111111111", role: "admin", action: "grant", reason: "" }), 503, "role_writes_not_connected");
   await expectAdminError(revokeAdminSession(context, "22222222-2222-4222-8222-222222222222", ""), 503, "session_revocation_not_connected");
   assert.equal(rpcCalls, 0);
+});
+
+
+function routedPreviewContext(responses: Record<string, RpcResult>) {
+  const calls: unknown[][] = [];
+  const context = {
+    production: false,
+    client: {
+      schema: (schema: string) => ({
+        rpc: async (name: string, args?: unknown) => {
+          calls.push([schema, name, args]);
+          return responses[`${schema}.${name}`] ?? { data: null, error: null };
+        },
+      }),
+    },
+  } as unknown as AdminContext;
+  return { context, calls };
+}
+
+test("Preview marketplace queues fall back only to the isolated read-only sample RPC", async () => {
+  const sampleRows = [{ id: "sample-creator", display_name: "Synthetic creator" }];
+  const preview = routedPreviewContext({
+    "admin.marketplace_review_queue": { error: { code: "P0001", message: "marketplace_not_connected" } },
+    "admin.preview_sample_marketplace_queue": { data: sampleRows, error: null },
+  });
+  assert.deepEqual(await getMarketplaceQueue(preview.context, "creator"), {
+    rows: sampleRows,
+    source: "preview_sample",
+    readOnly: true,
+  });
+  assert.deepEqual(preview.calls.map((call) => call.slice(0, 2)), [
+    ["admin", "marketplace_review_queue"],
+    ["admin", "preview_sample_marketplace_queue"],
+  ]);
+
+  const denied = routedPreviewContext({
+    "admin.marketplace_review_queue": { error: { code: "42501", message: "not_authorized" } },
+  });
+  await expectAdminError(getMarketplaceQueue(denied.context, "creator"), 403, "admin_permission_denied");
+  assert.equal(denied.calls.length, 1);
+
+  const production = {
+    production: true,
+    client: {
+      schema: (schema: string) => ({
+        rpc: async (name: string) => {
+          assert.equal(schema, "public");
+          assert.equal(name, "production_admin_review_queue");
+          return { error: { code: "P0001", message: "marketplace_not_connected" } };
+        },
+      }),
+    },
+  } as unknown as AdminContext;
+  await expectAdminError(getMarketplaceQueue(production, "campaign"), 503, "marketplace_not_connected");
+});
+
+test("Preview sample IDs are blocked before the live marketplace decision RPC", async () => {
+  const blocked = routedPreviewContext({
+    "admin.guard_marketplace_review_target": { error: { code: "P0001", message: "preview_sample_read_only" } },
+  });
+  await expectAdminError(decideMarketplace(blocked.context, {
+    kind: "creator",
+    id: "11111111-1111-4111-8111-111111111111",
+    action: "approve",
+    reason: null,
+  }), 409, "preview_sample_read_only");
+  assert.deepEqual(blocked.calls.map((call) => call[1]), ["guard_marketplace_review_target"]);
+
+  const allowed = routedPreviewContext({
+    "admin.guard_marketplace_review_target": { data: null, error: null },
+    "admin.marketplace_review_decision": { data: null, error: null },
+  });
+  await decideMarketplace(allowed.context, {
+    kind: "creator",
+    id: "22222222-2222-4222-8222-222222222222",
+    action: "approve",
+    reason: null,
+  });
+  assert.deepEqual(allowed.calls.map((call) => call[1]), [
+    "guard_marketplace_review_target",
+    "marketplace_review_decision",
+  ]);
 });
