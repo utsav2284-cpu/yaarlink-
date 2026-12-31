@@ -470,7 +470,7 @@ export function FloatingVisual() {
         <span className={styles.visualCore}><BrandMark className={styles.visualBrandMark} /><strong>yaarlink</strong><small>ecosystem</small></span>
         <span className={`${styles.floatCard} ${styles.floatCardCreator}`}><span><AdminIcon name="creators" /></span><div><strong>Creators</strong><small>8 synthetic profiles</small></div></span>
         <span className={`${styles.floatCard} ${styles.floatCardBrand}`}><span><AdminIcon name="brands" /></span><div><strong>Brands</strong><small>6 demo partners</small></div></span>
-        <span className={`${styles.floatCard} ${styles.floatCardCampaign}`}><span><AdminIcon name="campaigns" /></span><div><strong>Campaigns</strong><small>6 live briefs</small></div></span>
+        <span className={`${styles.floatCard} ${styles.floatCardCampaign}`}><span><AdminIcon name="campaigns" /></span><div><strong>Campaigns</strong><small>6 demo briefs</small></div></span>
         <span className={`${styles.floatCard} ${styles.floatCardDeal}`}><span><AdminIcon name="deals" /></span><div><strong>Deals</strong><small>7-stage pipeline</small></div></span>
       </div>
     </div>
