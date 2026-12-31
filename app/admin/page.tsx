@@ -42,17 +42,15 @@ export default function AdminControlCenter() {
   const [assuranceVerified, setAssuranceVerified] = useState(false);
   const [sectionLabel, setSectionLabel] = useState<AdminSection>("Overview");
   const section = adminSectionId(sectionLabel);
-  const [creators, setCreators] = useState<AdminRow[]>([]);
-  const [campaigns, setCampaigns] = useState<AdminRow[]>([]);
+  const [queuePayloads, setQueuePayloads] = useState<Partial<Record<"creators" | "campaigns", AdminModulePayload>>>({});
   const [queueLoading, setQueueLoading] = useState(true);
-  const [queuesReady, setQueuesReady] = useState(false);
-  const [queueError, setQueueError] = useState("");
   const [payloads, setPayloads] = useState<Partial<Record<AdminModuleId, AdminModulePayload>>>({});
   const [moduleLoading, setModuleLoading] = useState<Partial<Record<AdminModuleId, boolean>>>({});
   const [moduleErrors, setModuleErrors] = useState<Partial<Record<AdminModuleId, string>>>({});
   const [filters, setFilters] = useState<Record<AdminModuleId, AdminModuleFilters>>(initialFilters);
   const filtersRef = useRef(filters);
   const [selected, setSelected] = useState<AdminRow | null>(null);
+  const [selectedReadOnly, setSelectedReadOnly] = useState(false);
   const [kind, setKind] = useState<ReviewKind>("creator");
   const [reason, setReason] = useState("");
   const [msg, setMsg] = useState("");
@@ -73,25 +71,30 @@ export default function AdminControlCenter() {
   const loadQueues = useCallback(async () => {
     if (!registrationComplete.current) return;
     setQueueLoading(true);
-    setQueueError("");
+
+    const loadOne = async (target: "creators" | "campaigns") => {
+      try {
+        const result = await adminApi<AdminModulePayload>(target);
+        if (result.module !== target) throw new Error("Mismatched marketplace queue response");
+        setQueuePayloads((current) => ({ ...current, [target]: result }));
+      } catch (cause) {
+        setQueuePayloads((current) => ({
+          ...current,
+          [target]: {
+            module: target,
+            status: "unavailable",
+            capability: "unavailable",
+            code: "marketplace_not_connected",
+            message: cause instanceof Error ? cause.message : "This review queue could not be loaded. Other queues remain available.",
+            rows: [],
+            data: { queueLimit: 200 },
+          },
+        }));
+      }
+    };
+
     try {
-      const [creatorResult, campaignResult] = await Promise.all([
-        adminApi<AdminModulePayload>("creators"),
-        adminApi<AdminModulePayload>("campaigns"),
-      ]);
-      if (creatorResult.module !== "creators" || campaignResult.module !== "campaigns") {
-        throw new Error("Mismatched marketplace queue response");
-      }
-      if (creatorResult.status === "unavailable" || campaignResult.status === "unavailable") {
-        throw new Error(creatorResult.message || campaignResult.message || "Marketplace review is unavailable.");
-      }
-      setCreators(creatorResult.rows);
-      setCampaigns(campaignResult.rows);
-      setQueuesReady(true);
-      setQueueError("");
-    } catch (cause) {
-      setCreators([]); setCampaigns([]); setQueuesReady(false);
-      setQueueError(cause instanceof Error ? cause.message : "Could not load the marketplace review queues. Check the admin configuration and try again.");
+      await Promise.all([loadOne("creators"), loadOne("campaigns")]);
     } finally {
       setQueueLoading(false);
     }
@@ -178,20 +181,21 @@ export default function AdminControlCenter() {
     else void loadModule(section);
   };
 
-  const openReview = (row: AdminRow, reviewKind: ReviewKind) => {
-    setKind(reviewKind); setSelected(row); setReason(""); setPendingAction(null); setMsg(""); setErr("");
+  const openReview = (row: AdminRow, reviewKind: ReviewKind, readOnly = false) => {
+    setKind(reviewKind); setSelected(row); setSelectedReadOnly(readOnly); setReason(""); setPendingAction(null); setMsg(""); setErr("");
   };
-  const closeReview = useCallback(() => { setSelected(null); setReason(""); setPendingAction(null); }, []);
+  const closeReview = useCallback(() => { setSelected(null); setSelectedReadOnly(false); setReason(""); setPendingAction(null); }, []);
   const closeConfirmation = useCallback(() => { if (!deciding) setPendingAction(null); }, [deciding]);
 
   const requestDecision = (action: ReviewAction) => {
+    if (selectedReadOnly) { setErr("Preview sample records are read-only. No review decision was sent."); return; }
     const validationError = decisionValidationError(selected, action, reason);
     if (validationError) { setErr(validationError); return; }
     setErr(""); setPendingAction(action);
   };
 
   const act = async () => {
-    if (!selected || !pendingAction) return;
+    if (!selected || !pendingAction || selectedReadOnly) return;
     const validationError = decisionValidationError(selected, pendingAction, reason);
     if (validationError) { setErr(validationError); setPendingAction(null); return; }
     setDeciding(true); setErr(""); setMsg("");
@@ -227,8 +231,8 @@ export default function AdminControlCenter() {
 
   const retryAuthentication = () => {
     registrationComplete.current = false;
-    setSessionBlocked(false); setReady(false); setQueueLoading(true); setQueuesReady(false);
-    setCreators([]); setCampaigns([]); setAssuranceVerified(false); setErr(""); setMsg("");
+    setSessionBlocked(false); setReady(false); setQueueLoading(true);
+    setQueuePayloads({}); setAssuranceVerified(false); setErr(""); setMsg("");
     setPayloads({}); setModuleErrors({});
     setAuthRevision((revision) => revision + 1);
   };
@@ -246,20 +250,19 @@ export default function AdminControlCenter() {
     return <div className={styles.adminExperience} data-admin-experience="true"><div className={styles.sessionState}><div className={styles.sessionStateIcon}><AdminIcon name="shield" /></div><h1>Checking secure session</h1><p>AAL2 verification and admin session registration are required before the admin workspace opens.</p></div></div>;
   }
 
-  const queuePayload = (target: "creators" | "campaigns"): AdminModulePayload => ({
+  const queuePayload = (target: "creators" | "campaigns"): AdminModulePayload => queuePayloads[target] ?? ({
     module: target,
-    status: queueError ? "unavailable" : queuesReady ? (target === "creators" ? creators : campaigns).length ? "ready" : "empty" : "empty",
-    capability: queueError ? "unavailable" : "connected",
-    message: queueError || undefined,
-    code: queueError ? "marketplace_not_connected" : undefined,
-    rows: target === "creators" ? creators : campaigns,
+    status: "empty",
+    capability: "unavailable",
+    message: "This queue has not loaded yet.",
+    rows: [],
     data: { queueLimit: 200 },
   });
   const activePayload = section === "creators" || section === "campaigns" ? queuePayload(section) : payloads[section];
   const activeLoading = section === "creators" || section === "campaigns" ? queueLoading : section === "overview" ? queueLoading || Boolean(moduleLoading.overview) : Boolean(moduleLoading[section]);
   const activeError = section === "creators" || section === "campaigns" ? undefined : moduleErrors[section];
   const selectedTitle = selected ? recordTitle(selected, kind) : "Review record";
-  const canDecide = selected !== null && textValue(selected, "status") === "pending";
+  const canDecide = selected !== null && !selectedReadOnly && textValue(selected, "status") === "pending";
   const decisionDescription = selected && pendingAction
     ? `${pendingAction === "approve" ? "Approve" : "Reject"} ${kind === "creator" ? "creator" : "campaign"} “${recordTitle(selected, kind)}”? This decision will be sent to the authenticated marketplace review RPC and recorded in the audit log.`
     : "";
@@ -294,11 +297,11 @@ export default function AdminControlCenter() {
     <DetailDrawer
       open={selected !== null && pendingAction === null}
       title={selectedTitle}
-      eyebrow={`${kind === "creator" ? "Creator" : "Campaign"} · marketplace review`}
+      eyebrow={selectedReadOnly ? "Preview sample · read-only" : `${kind === "creator" ? "Creator" : "Campaign"} · marketplace review`}
       onClose={closeReview}
-      footer={selected && <><button type="button" className={styles.buttonSecondary} onClick={closeReview}>Close</button><button type="button" className={styles.buttonDanger} disabled={!canDecide} onClick={() => requestDecision("reject")}>Reject</button><button type="button" className={styles.buttonPrimary} disabled={!canDecide} onClick={() => requestDecision("approve")}>{kind === "creator" ? "Approve creator" : "Approve & publish campaign"}</button></>}
+      footer={selected && <><button type="button" className={styles.buttonSecondary} onClick={closeReview}>Close</button>{!selectedReadOnly && <><button type="button" className={styles.buttonDanger} disabled={!canDecide} onClick={() => requestDecision("reject")}>Reject</button><button type="button" className={styles.buttonPrimary} disabled={!canDecide} onClick={() => requestDecision("approve")}>{kind === "creator" ? "Approve creator" : "Approve & publish campaign"}</button></>}</>}
     >
-      {selected && <><div className={styles.detailIntro}><div><strong>{recordTitle(selected, kind)}</strong><small>{recordSubtitle(selected, kind)}</small></div></div><dl className={styles.detailList}>{recordFields(selected).map((field) => <div className={styles.detailField} key={field.key}><dt className={styles.detailFieldLabel}>{field.label}</dt><dd className={styles.detailFieldValue}>{field.value}</dd></div>)}</dl><label className={styles.reviewReason}><span className={styles.reviewReasonLabel}>Rejection reason <span className={styles.reviewReasonHint}>(required only when rejecting)</span></span><span className={styles.reviewReasonHint}>Up to 1,000 characters. The server also validates the reason and current record state.</span><textarea value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this record should be rejected…" /></label><div className={styles.reviewNote}><AdminIcon name="shield" /><span>Review actions require server-side authorization and a valid pending state. Creator listings must also pass the public profile checks; campaign approval must satisfy its deadline checks.</span></div></>}
+      {selected && <><div className={styles.detailIntro}><div><strong>{recordTitle(selected, kind)}</strong><small>{recordSubtitle(selected, kind)}</small></div></div><dl className={styles.detailList}>{recordFields(selected).map((field) => <div className={styles.detailField} key={field.key}><dt className={styles.detailFieldLabel}>{field.label}</dt><dd className={styles.detailFieldValue}>{field.value}</dd></div>)}</dl>{selectedReadOnly ? <div className={styles.reviewNote}><AdminIcon name="info" /><span>This is synthetic Preview Sample Data. It is available for interface testing only. No approval, rejection or publishing action is available.</span></div> : <><label className={styles.reviewReason}><span className={styles.reviewReasonLabel}>Rejection reason <span className={styles.reviewReasonHint}>(required only when rejecting)</span></span><span className={styles.reviewReasonHint}>Up to 1,000 characters. The server also validates the reason and current record state.</span><textarea value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="Explain why this record should be rejected…" /></label><div className={styles.reviewNote}><AdminIcon name="shield" /><span>Review actions require server-side authorization and a valid pending state. Creator listings must also pass the public profile checks; campaign approval must satisfy its deadline checks.</span></div></>}</>}
     </DetailDrawer>
 
     <ConfirmationDialog
