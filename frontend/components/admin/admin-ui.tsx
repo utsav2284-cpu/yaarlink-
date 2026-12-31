@@ -10,7 +10,7 @@ import {
 } from "react";
 import { BrandMark } from "@/frontend/components/Logo";
 import {
-  ADMIN_SECTIONS,
+  ADMIN_MODULE_DEFINITIONS,
   type AdminRow,
   type AdminSection,
   type ReviewKind,
@@ -59,7 +59,9 @@ export function AdminIcon({ name, className = "" }: { name: AdminIconName; class
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`${styles.icon} ${className}`}>{iconPaths[name]}</svg>;
 }
 
-const sectionIcons: Record<AdminSection, AdminIconName> = { Overview: "overview", Creators: "creators", Campaigns: "campaigns" };
+const sectionIcons = Object.fromEntries(
+  ADMIN_MODULE_DEFINITIONS.map((definition) => [definition.label, definition.icon]),
+) as Record<AdminSection, AdminIconName>;
 
 export function AdminShell({
   activeSection,
@@ -120,12 +122,16 @@ export function AdminShell({
             <button type="button" className={styles.sidebarClose} onClick={() => setNavigationOpen(false)} aria-label="Close admin navigation"><AdminIcon name="close" /></button>
           </div>
           <div className={styles.workspaceLabel}><span className={styles.liveDot} /><span>{production ? "Production workspace" : "Preview workspace"}</span></div>
-          <nav className={styles.sidebarNav} aria-label="Marketplace review">
-            <p className={styles.navGroupLabel}>Review workspace</p>
-            <div className={styles.navItems}>{ADMIN_SECTIONS.map((section) => {
-              const active = section === activeSection;
-              return <button type="button" key={section} className={`${styles.navItem} ${active ? styles.navItemActive : ""}`} aria-current={active ? "page" : undefined} title={collapsed ? section : undefined} onClick={() => navigate(section)}><span className={styles.navIcon}><AdminIcon name={sectionIcons[section]} /></span><span className={styles.navLabel}>{section}</span>{active && <span className={styles.navActiveDot} aria-hidden="true" />}</button>;
-            })}</div>
+          <nav className={styles.sidebarNav} aria-label="Admin modules">
+            {(["Workspace", "Marketplace", "People & moderation", "Operations"] as const).map((group) => {
+              const definitions = ADMIN_MODULE_DEFINITIONS.filter((definition) => definition.group === group);
+              if (!definitions.length) return null;
+              return <div className={styles.navGroup} key={group}><p className={styles.navGroupLabel}>{group}</p><div className={styles.navItems}>{definitions.map((definition) => {
+                const section = definition.label;
+                const active = section === activeSection;
+                return <button type="button" key={section} className={`${styles.navItem} ${active ? styles.navItemActive : ""}`} aria-current={active ? "page" : undefined} title={collapsed ? section : undefined} onClick={() => navigate(section)}><span className={styles.navIcon}><AdminIcon name={sectionIcons[section]} /></span><span className={styles.navLabel}>{section}</span>{active && <span className={styles.navActiveDot} aria-hidden="true" />}</button>;
+              })}</div></div>;
+            })}
           </nav>
           <div className={styles.sidebarFooter}>
             <div className={styles.sidebarSecurityIcon}><AdminIcon name="shield" /></div>
@@ -249,7 +255,7 @@ export function DetailDrawer({ open, title, eyebrow, onClose, children, footer }
 }
 
 export function ConfirmationDialog({ open, title, description, confirmLabel, onConfirm, onClose, danger = false, busy = false }: { open: boolean; title: string; description: string; confirmLabel: string; onConfirm: () => void; onClose: () => void; danger?: boolean; busy?: boolean }) {
-  return <ModalShell open={open} title={title} onClose={onClose} footer={<><button type="button" className={styles.buttonSecondary} disabled={busy} onClick={onClose}>Cancel</button><button type="button" className={danger ? styles.buttonDanger : styles.buttonPrimary} disabled={busy} onClick={onConfirm}>{busy ? "Saving…" : confirmLabel}</button></>}><p className={styles.dialogDescription}>{description}</p><div className={styles.dialogNote}><AdminIcon name="info" /><span>This decision is sent to the authenticated marketplace review RPC and is recorded in the audit log.</span></div></ModalShell>;
+  return <ModalShell open={open} title={title} onClose={onClose} footer={<><button type="button" className={styles.buttonSecondary} disabled={busy} onClick={onClose}>Cancel</button><button type="button" className={danger ? styles.buttonDanger : styles.buttonPrimary} disabled={busy} onClick={onConfirm}>{busy ? "Saving…" : confirmLabel}</button></>}><p className={styles.dialogDescription}>{description}</p><div className={styles.dialogNote}><AdminIcon name="info" /><span>This operation is sent to the authenticated admin service and is recorded in the audit log when supported.</span></div></ModalShell>;
 }
 
 export function Feedback({ message, error }: { message?: string; error?: string }) {

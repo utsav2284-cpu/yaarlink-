@@ -21,8 +21,14 @@ const campaigns = [
   { id: 'campaign-2', title: 'Winter launch', status: 'open', business_name: 'South' },
 ];
 
-test('real admin navigation contains only the three verified modules', () => {
-  assert.deepEqual([...ADMIN_SECTIONS], ['Overview', 'Creators', 'Campaigns']);
+test('real admin navigation contains the fifteen explicit modules without aliases', () => {
+  assert.deepEqual([...ADMIN_SECTIONS], [
+    'Overview', 'Creators', 'Campaigns', 'Collaborations & Deals', 'Brands',
+    'Agency Management', 'Users', 'Reports & Moderation', 'Analytics',
+    'Admin & Roles', 'Security & MFA', 'Audit Logs', 'Notifications',
+    'Settings', 'System Health',
+  ]);
+  assert.equal(new Set(ADMIN_SECTIONS).size, 15);
   assert.equal(QUEUE_ROW_LIMIT, 200);
 });
 
@@ -69,17 +75,18 @@ test('the duplicate synthetic route and fixture UI are absent', () => {
   assert.equal(readFileSync('app/admin/login/page.tsx', 'utf8').includes('/admin-preview'), false);
 });
 
-test('the real dashboard retains session, AAL2, registration, queue, and decision integration', () => {
+test('the real dashboard retains session, AAL2, registration, server queues, and review integration', () => {
   const source = readFileSync('app/admin/page.tsx', 'utf8');
   for (const integration of [
     'adminAuth().getSession()',
     'adminAuth().mfa.getAuthenticatorAssuranceLevel()',
     'adminRpc("register_my_session")',
-    'adminRpc("marketplace_review_queue", { p_kind: "creator" })',
-    'adminRpc("marketplace_review_queue", { p_kind: "campaign" })',
-    'adminRpc("marketplace_review_decision"',
-    'p_action: action',
-    'p_reason: action === "reject" ? reason.trim() : null',
+    'adminApi<AdminModulePayload>("creators")',
+    'adminApi<AdminModulePayload>("campaigns")',
+    'adminApi<{ message?: string }>("review"',
+    'method: "POST"',
+    'decision: action',
+    'reason: action === "reject" ? reason.trim() : null',
     'adminAuth().signOut({ scope: "global" })',
   ]) assert.ok(source.includes(integration), integration);
 });
