@@ -8,6 +8,7 @@ function messageOf(error: unknown): string {
 const RPC_UNAVAILABLE_CODES: Record<string, string> = {
   marketplace_queue_failed: "marketplace_not_connected",
   marketplace_decision_failed: "marketplace_not_connected",
+  marketplace_sample_queue_failed: "marketplace_sample_data_not_connected",
   admin_directory_failed: "admin_rpc_not_connected",
   security_overview_failed: "security_backend_not_connected",
   audit_search_failed: "audit_rpc_not_connected",
@@ -22,6 +23,9 @@ function errorCode(error: unknown): string {
 
 function throwRpcError(error: unknown, fallbackCode = "admin_rpc_failed"): never {
   const message = messageOf(error);
+  if (message.includes("preview_sample_read_only")) {
+    throw new AdminApiError(409, "preview_sample_read_only", "Preview sample records are read-only and cannot be approved or rejected.");
+  }
   if (message.includes("marketplace_not_connected")) {
     throw new AdminApiError(503, "marketplace_not_connected", "The marketplace database is not connected to this environment.");
   }
@@ -42,12 +46,43 @@ function throwRpcError(error: unknown, fallbackCode = "admin_rpc_failed"): never
   throw new AdminApiError(502, fallbackCode, "The admin service could not complete the request. No substitute data was returned.");
 }
 
-export async function getMarketplaceQueue(context: AdminContext, kind: "creator" | "campaign"): Promise<Record<string, unknown>[]> {
-  const result = context.production
+export type MarketplaceQueueResult = {
+  rows: Record<string, unknown>[];
+  source: "live" | "preview_sample";
+  readOnly: boolean;
+};
+
+export async function getMarketplaceQueue(context: AdminContext, kind: "creator" | "campaign"): Promise<MarketplaceQueueResult> {
+  const liveResult = context.production
     ? await context.client.schema("public").rpc("production_admin_review_queue", { p_kind: kind })
     : await context.client.schema("admin").rpc("marketplace_review_queue", { p_kind: kind });
-  if (result.error) throwRpcError(result.error, "marketplace_queue_failed");
-  return Array.isArray(result.data) ? result.data as Record<string, unknown>[] : [];
+
+  if (!liveResult.error) {
+    return {
+      rows: Array.isArray(liveResult.data) ? liveResult.data as Record<string, unknown>[] : [],
+      source: "live",
+      readOnly: false,
+    };
+  }
+
+  // Only the explicit missing-marketplace condition may use the isolated
+  // Preview sample queue. Permission failures and unexpected RPC errors
+  // remain visible and never fall back to synthetic records.
+  try {
+    throwRpcError(liveResult.error, "marketplace_queue_failed");
+  } catch (error) {
+    if (context.production || !(error instanceof AdminApiError) || error.code !== "marketplace_not_connected") {
+      throw error;
+    }
+  }
+
+  const sampleResult = await context.client.schema("admin").rpc("preview_sample_marketplace_queue", { p_kind: kind });
+  if (sampleResult.error) throwRpcError(sampleResult.error, "marketplace_sample_queue_failed");
+  return {
+    rows: Array.isArray(sampleResult.data) ? sampleResult.data as Record<string, unknown>[] : [],
+    source: "preview_sample",
+    readOnly: true,
+  };
 }
 
 export async function decideMarketplace(context: AdminContext, input: {
@@ -57,6 +92,14 @@ export async function decideMarketplace(context: AdminContext, input: {
   reason: string | null;
 }): Promise<void> {
   const args = { p_kind: input.kind, p_id: input.id, p_action: input.action, p_reason: input.reason };
+  if (!context.production) {
+    const guard = await context.client.schema("admin").rpc("guard_marketplace_review_target", {
+      p_kind: input.kind,
+      p_id: input.id,
+      p_action: input.action,
+    });
+    if (guard.error) throwRpcError(guard.error, "marketplace_decision_failed");
+  }
   const result = context.production
     ? await context.client.schema("public").rpc("production_admin_review_decision", args)
     : await context.client.schema("admin").rpc("marketplace_review_decision", args);
