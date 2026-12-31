@@ -122,8 +122,10 @@ begin
   if v_limit < 1 or v_limit > 100 or v_offset < 0 or v_offset > 100000 then raise exception 'invalid_pagination'; end if;
   if p_from is not null and p_to is not null and p_to < p_from then raise exception 'invalid_date_range'; end if;
   with filtered as (
-    select id, occurred_at, actor_auth_user_id, action, resource_type, resource_id,
-      outcome, aal_at_action, request_id, reason
+    -- Return only the privacy-safe fields consumed by the admin API. In
+    -- particular, never expose audit reasons, request IDs, or state payloads
+    -- through this directly executable RPC.
+    select id, occurred_at, actor_auth_user_id, action, resource_type, resource_id, outcome
     from audit.audit_log
     where (v_query = '' or action ilike '%' || v_query || '%' or resource_type ilike '%' || v_query || '%' or resource_id ilike '%' || v_query || '%')
       and (v_action = '' or action ilike '%' || v_action || '%')

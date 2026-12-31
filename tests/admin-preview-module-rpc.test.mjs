@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile('supabase/migrations/202612240001_admin_preview_module_rpc.sql', 'utf8');
+const auditRedactionMigration = await readFile('supabase/migrations/202612240002_admin_preview_audit_redaction.sql', 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const target = '22222222-2222-4222-8222-222222222222';
 const session = '33333333-3333-4333-8333-333333333333';
@@ -48,6 +49,8 @@ async function syntheticDatabase({ publicMarketplace = false } = {}) {
     insert into admin.admin_mfa_status values ('${actor}', 1, true, now(), now(), false);
     insert into security.security_events values ('66666666-6666-4666-8666-666666666666', now(), 'synthetic.event', 'info', '${actor}', '${actor}');
     insert into security.security_alerts values ('77777777-7777-4777-8777-777777777777', now(), 'Synthetic alert', 'info', 'open', null, null);
+    insert into audit.audit_log(id, occurred_at, actor_auth_user_id, action, resource_type, resource_id, outcome, aal_at_action, request_id, reason)
+    values (1, now(), '${actor}', 'report.resolve', 'report', 'report-1', 'success', 'aal2', '88888888-8888-4888-8888-888888888888', 'sensitive synthetic reason');
   `);
   await db.exec(`select set_config('request.jwt.claims', jsonb_build_object('sub', '${actor}', 'session_id', '${session}', 'aal', 'aal2')::text, false);`);
   return db;
@@ -61,6 +64,7 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
   const db = await syntheticDatabase();
   try {
     await db.exec(migration);
+    await db.exec(auditRedactionMigration);
     await allow(db, 'admins.read');
     const directory = await db.query('select admin.admin_directory() as value');
     assert.equal(directory.rows[0].value.profiles.length, 2);
@@ -74,7 +78,12 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
 
     await allow(db, 'audit.read');
     const audit = await db.query("select admin.admin_audit_search(p_query => 'report', p_limit => 10, p_offset => 0) as value");
-    assert.equal(audit.rows[0].value.total, 0);
+    assert.equal(audit.rows[0].value.total, 1);
+    assert.equal(audit.rows[0].value.rows[0].action, 'report.resolve');
+    assert.equal('reason' in audit.rows[0].value.rows[0], false);
+    assert.equal('request_id' in audit.rows[0].value.rows[0], false);
+    assert.equal('before' in audit.rows[0].value.rows[0], false);
+    assert.equal('after' in audit.rows[0].value.rows[0], false);
 
     await allow(db, 'roles.manage');
     await db.query("select admin.admin_set_role('22222222-2222-4222-8222-222222222222', 'admin', 'grant', 'synthetic grant')");
