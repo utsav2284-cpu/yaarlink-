@@ -6,6 +6,10 @@ const migration = await readFile(
   "supabase/migrations/20270101044832_admin_preview_restore_security_runtime.sql",
   "utf8",
 );
+const postgrestMigration = await readFile(
+  "supabase/migrations/20270101051117_admin_preview_postgrest_reconciliation.sql",
+  "utf8",
+);
 
 test("Preview security runtime migration is explicitly guarded against Production", () => {
   assert.match(migration, /to_regclass\('preview\.preview_creators'\)/);
@@ -62,4 +66,33 @@ test("migration preserves RLS and denies direct browser access to protected and 
 test("migration does not seed or mutate user, admin, marketplace, or agency records", () => {
   assert.doesNotMatch(migration, /\binsert\s+into\b|\bdelete\s+from\b|\bupdate\s+(?:admin|preview|security|audit)\./i);
   assert.doesNotMatch(migration, /create\s+table\s+(?:public\.)?(?:agencies|agency)/i);
+});
+
+
+test("PostgREST reconciliation exposes only the intended API schemas", () => {
+  assert.match(postgrestMigration, /alter role authenticator set pgrst\.db_schemas='public, graphql_public, admin'/i);
+  assert.match(postgrestMigration, /revoke usage on schema audit, security, ops, preview from public, anon, authenticated/i);
+  assert.doesNotMatch(postgrestMigration, /pgrst\.db_schemas\s*=\s*'[^']*preview/i);
+  assert.match(postgrestMigration, /notify pgrst, 'reload config'/i);
+  assert.match(postgrestMigration, /notify pgrst, 'reload schema'/i);
+});
+
+test("PostgREST reconciliation preserves reviewed Admin and owner-bootstrap RPCs only", () => {
+  for (const signature of [
+    "admin.has_permission(text)",
+    "admin.register_my_session()",
+    "admin.admin_directory()",
+    "admin.admin_security_overview()",
+    "admin.admin_audit_search(text,text,timestamptz,timestamptz,integer,integer)",
+    "admin.admin_set_role(uuid,text,text,text)",
+    "admin.marketplace_review_queue(text)",
+    "admin.marketplace_review_decision(text,uuid,text,text)",
+    "admin.validate_first_owner_invitation(text)",
+    "admin.claim_invited_first_owner(text,text)",
+  ]) {
+    assert.ok(postgrestMigration.includes(signature), `missing reviewed API grant: ${signature}`);
+  }
+  assert.match(postgrestMigration, /revoke all privileges on all functions in schema admin, audit, security, ops, preview/i);
+  assert.match(postgrestMigration, /grant execute on function audit\.append_audit[\s\S]*?to service_role/i);
+  assert.match(postgrestMigration, /revoke all on function admin\.admin_revoke_session\(uuid,text\)[\s\S]*?from public, anon, authenticated, service_role/i);
 });
