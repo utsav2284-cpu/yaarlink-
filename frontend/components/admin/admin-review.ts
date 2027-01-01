@@ -47,6 +47,7 @@ export const ADMIN_CAPABILITY_ERROR_CODES = new Set([
   "admin_auth_invalid",
   "admin_auth_not_configured",
   "admin_environment_mismatch",
+  "admin_authorization_backend_failed",
   "database_not_configured",
   "database_target_not_allowed",
   "database_schema_not_connected",
