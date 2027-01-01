@@ -31,6 +31,18 @@ function dependencies(overrides = {}) {
   const calls = [];
   const base = {
     requireAdminPermission: async (_request, permission) => { calls.push(['authorize', permission]); return context; },
+    requireAdminSession: async (_request) => { calls.push(['session', 'agencies']); return context; },
+    getAgencyDirectory: async () => ({
+      rows: [{ id: 'agency-1', agency_name: 'Synthetic Agency', account_status: 'active', verification_status: 'pending' }],
+      total: 1,
+      metrics: { total_agencies: 1, active_agencies: 1, pending_verification: 1, verified_agencies: 0, suspended_agencies: 0, total_members: 1, managed_brands: 0, managed_creators: 0, active_campaigns: 0 },
+      capabilities: { create: true, update: true, verify: false, suspend: false, delete: false, members_read: true, members_manage: true, relationships_read: true, relationships_manage: true, audit_read: true, moderate: false, ownership_transfer: true, documents_read: true, documents_manage: true, settings_manage: true },
+      page: 1, page_size: 20, total_pages: 1,
+    }),
+    getAgencyDetails: async () => ({ agency: { id: 'agency-1', agency_name: 'Synthetic Agency' } }),
+    mutateAgency: async () => ({ id: 'agency-1', updated: true }),
+    mutateAgencyRelationship: async () => ({ id: 'relationship-1', status: 'active' }),
+    registerAgencyDocument: async () => ({ id: 'document-1', document_type: 'registration' }),
     decideReport: async () => ({ id: 'report-1', status: 'resolved' }),
     getAnalytics: async () => ({ series: [{ day: '2026-01-01', metric: 'creators', value: 2 }], totals: { creators: 2 }, range: { from: '2026-01-01', to: '2026-01-01' } }),
     getSettings: async () => ({ policy: { defaultExpiryDays: 45, maxExpiryDays: 180 }, updated_at: null }),
@@ -110,12 +122,14 @@ test('all fifteen navigation modules use their own permission and return a real 
     assert.equal(body.module, module, module);
     assert.ok(Array.isArray(body.rows), module);
     assert.ok(['ready', 'empty', 'unavailable'].includes(body.status), module);
-    assert.deepEqual(calls[0], ['authorize', permission], module);
+    assert.deepEqual(calls[0], module === 'agencies' ? ['session', 'agencies'] : ['authorize', permission], module);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(response.headers.get('x-robots-tag'), 'noindex');
   }
-  assert.equal((await handleAdminRequest(request('agencies'), 'agencies', deps)).status, 200);
-  assert.equal((await json(await handleAdminRequest(request('agencies'), 'agencies', deps))).body.code, 'agency_schema_not_available');
+  const agencyResult = await json(await handleAdminRequest(request('agencies'), 'agencies', deps));
+  assert.equal(agencyResult.response.status, 200);
+  assert.equal(agencyResult.body.capability, 'connected');
+  assert.equal(agencyResult.body.rows[0].agency_name, 'Synthetic Agency');
 });
 
 test('directory accepts roles.read as a fallback without hiding schema failures', async () => {
@@ -396,4 +410,52 @@ test('Production retains its existing public bootstrap health probe contract', a
   assert.equal(body.data.ok, true);
   assert.equal(body.data.rest.ok, true);
   assert.equal(body.data.rest.state, undefined);
+});
+
+test('agency routes use secure session authorization and never platform RBAC', async () => {
+  const { deps, calls } = dependencies();
+  const directory = await json(await handleAdminRequest(request('agencies', {
+    query: 'q=North&status=active&verification=pending&sort=name_asc&from=2027-01-01&to=2027-01-31&limit=10&offset=20',
+  }), 'agencies', deps));
+  assert.equal(directory.response.status, 200);
+  assert.equal(directory.body.pagination.page, 3);
+  assert.equal(directory.body.pagination.pageSize, 10);
+  assert.deepEqual(calls[0], ['session', 'agencies']);
+  assert.equal(calls.some(([name]) => name === 'authorize'), false);
+
+  calls.length = 0;
+  const mutation = await json(await handleAdminRequest(request('agencies', {
+    method: 'POST', body: { action: 'update', payload: { agencyId: '11111111-1111-4111-8111-111111111111', city: 'Gaya' } },
+  }), 'agencies', deps));
+  assert.equal(mutation.response.status, 200);
+  assert.equal(mutation.body.ok, true);
+  assert.deepEqual(calls, [['session', 'agencies']]);
+
+  let serviceCalls = 0;
+  const denied = dependencies({
+    requireAdminSession: async () => { throw new AdminApiError(403, 'aal2_required', 'Two-factor authentication is required.'); },
+    getAgencyDirectory: async () => { serviceCalls += 1; throw new Error('must not run'); },
+  });
+  const deniedResult = await json(await handleAdminRequest(request('agencies'), 'agencies', denied.deps));
+  assert.equal(deniedResult.response.status, 403);
+  assert.equal(serviceCalls, 0);
+});
+
+test('agency Production reads and writes fail closed before service calls', async () => {
+  let serviceCalls = 0;
+  const productionContext = { ...context, production: true };
+  const { deps } = dependencies({
+    requireAdminSession: async () => productionContext,
+    getAgencyDirectory: async () => { serviceCalls += 1; throw new Error('must not run'); },
+    mutateAgency: async () => { serviceCalls += 1; throw new Error('must not run'); },
+  });
+  const read = await json(await handleAdminRequest(request('agencies'), 'agencies', deps));
+  assert.equal(read.response.status, 200);
+  assert.equal(read.body.code, 'agency_schema_not_available');
+  const write = await json(await handleAdminRequest(request('agencies', {
+    method: 'POST', body: { action: 'update', payload: { agencyId: '11111111-1111-4111-8111-111111111111' } },
+  }), 'agencies', deps));
+  assert.equal(write.response.status, 503);
+  assert.equal(write.body.code, 'agency_schema_not_available');
+  assert.equal(serviceCalls, 0);
 });

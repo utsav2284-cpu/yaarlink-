@@ -23,6 +23,8 @@ export type AdminContext = {
 export type AdminPermissionOptions = {
   /** Allow only Preview health to inspect an unavailable authorization RPC. */
   probeOnly?: boolean;
+  /** Verify a secure session without requiring a platform-admin role. */
+  sessionOnly?: boolean;
 };
 
 export class AdminApiError extends Error {
@@ -168,6 +170,26 @@ export async function requireAdminPermission(
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
 
+  // Agency routes use this branch instead of platform RBAC. The database
+  // predicate checks AAL2, a verified TOTP and the current Auth session;
+  // tenant membership or an explicit platform permission is still required by
+  // the subsequent agency RPC.
+  if (options.sessionOnly) {
+    if (production) {
+      throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency data or write was attempted.");
+    }
+    try {
+      await assertAgencySessionRpc(client);
+      return Object.freeze({ identity, client, token, production });
+    } catch (error) {
+      if (error instanceof AdminApiError) throw error;
+      if (isAdminSchemaUnavailableError(error)) {
+        throw new AdminApiError(503, "agency_schema_not_available", "The agency secure-session backend is not connected. Access remains denied.");
+      }
+      throw new AdminApiError(503, "admin_authorization_backend_failed", "The agency secure-session backend could not be completed. Access remains denied.");
+    }
+  }
+
   const handleProbe = (probe: AdminRestProbeHealth): AdminContext => {
     // Only Preview System Health may inspect an unavailable RPC. It receives
     // no module data and remains degraded even if a later probe succeeds.
@@ -213,6 +235,20 @@ export async function requireAdminPermission(
     probe = classifyAdminRestProbe({ error });
   }
   return handleProbe(probe);
+}
+
+/** Execute the narrow session predicate in the isolated admin schema. */
+export async function assertAgencySessionRpc(client: AdminClient): Promise<void> {
+  const result = await client.schema("admin").rpc("agency_session_authorized");
+  if (result.error) throw result.error;
+  if (result.data !== true) {
+    throw new AdminApiError(403, "admin_permission_denied", "A current AAL2 session with verified TOTP is required.");
+  }
+}
+
+/** Authenticate an agency caller without turning tenant membership into platform RBAC. */
+export async function requireAdminSession(request: Request): Promise<AdminContext> {
+  return requireAdminPermission(request, "agencies.session", { sessionOnly: true });
 }
 
 export async function readAdminJson(request: Request): Promise<Record<string, unknown>> {

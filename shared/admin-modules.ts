@@ -52,8 +52,8 @@ export const ADMIN_MODULE_DEFINITIONS = [
     label: "Agency Management",
     group: "Marketplace",
     icon: "users",
-    permission: "crm.read",
-    description: "Agency relationships require a dedicated agency schema; no CRM contact is relabelled as an agency.",
+    permission: "agencies.read",
+    description: "Real agency profiles, teams, verification, relationships, activity and settings through mediated Preview RPCs; no CRM contact is relabelled as an agency.",
   },
   {
     id: "users",

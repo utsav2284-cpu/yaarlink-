@@ -19,7 +19,7 @@ export const QUEUE_ROW_LIMIT = 200;
 
 export type AdminCapability = "connected" | "partial" | "unsupported" | "unavailable";
 export type AdminModuleStatus = "ready" | "empty" | "unavailable" | "error";
-export type AdminModuleFilters = { query: string; tab: string; from: string; to: string; page: number };
+export type AdminModuleFilters = { query: string; tab: string; from: string; to: string; page: number; verification?: string; sort?: string };
 export type AdminSummaryItem = {
   label: string;
   value: string | number | null;

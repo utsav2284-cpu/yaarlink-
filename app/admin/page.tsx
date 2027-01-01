@@ -116,9 +116,11 @@ export default function AdminControlCenter() {
     try {
       const query = target === "audit"
         ? { q: current.query, action: current.tab === "all" ? "" : current.tab, from: current.from, to: current.to, limit: 50, offset: (current.page - 1) * 50 }
-        : target === "analytics" || target === "overview"
-          ? { from: current.from, to: current.to }
-          : {};
+        : target === "agencies"
+          ? { q: current.query, status: current.tab === "all" ? "" : current.tab, verification: current.verification, sort: current.sort, from: current.from, to: current.to, limit: 20, offset: (current.page - 1) * 20 }
+          : target === "analytics" || target === "overview"
+            ? { from: current.from, to: current.to }
+            : {};
       const result = await adminApi<AdminModulePayload>(target, { query });
       if (result.module !== target) throw new Error("Mismatched admin module response");
       setPayloads((currentState) => ({ ...currentState, [target]: result }));
@@ -235,8 +237,8 @@ export default function AdminControlCenter() {
     try {
       const result = await adminApi<{ message?: string }>(target, { method: "POST", body }) as { message?: string };
       if (result.message) setMsg(result.message);
-      await loadModule(target);
-      if (target === "reports" || target === "users") await loadModule("overview");
+      await loadModule(target, target === "agencies" ? filtersRef.current.agencies : undefined);
+      if (target === "reports" || target === "users" || target === "agencies") await loadModule("overview");
       return result;
     } catch (cause) {
       setErr(cause instanceof Error ? cause.message : "The operation could not be completed.");
