@@ -39,7 +39,7 @@ async function expectAdminError(promise: Promise<unknown>, status: number, code:
 test("Preview service methods call the schema-qualified RPCs with the route arguments", async () => {
   const directoryResult = { data: { profiles: [], roles: [], assignments: [], invitations: [] }, error: null };
   const directory = previewContext(directoryResult);
-  assert.deepEqual(await getAdminDirectory(directory.context), { ...directoryResult.data, invitations_supported: false, role_writes_supported: false });
+  assert.deepEqual(await getAdminDirectory(directory.context), { ...directoryResult.data, capability_metadata_complete: false });
   assert.deepEqual(directory.calls[0]?.slice(0, 3), ["rpc", "admin", "admin_directory"]);
 
   const securityData = {

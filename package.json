@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs && npm run test:admin-routes",
-    "test:admin-routes": "tsx --test tests/admin-route-handler.test.mts tests/admin-supabase-service.test.mts",
+    "test:admin-routes": "tsx --test tests/admin-route-handler.test.mts tests/admin-supabase-service.test.mts tests/admin-supabase-client.test.mts tests/admin-db-health.test.mts tests/admin-database-target.test.mts",
     "test:health": "node --experimental-strip-types --test tests/health-diagnostics.test.mjs",
     "db:check": "drizzle-kit check --config=drizzle.config.json",
     "db:generate": "drizzle-kit generate --config=drizzle.config.json",

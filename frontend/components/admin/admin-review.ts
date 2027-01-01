@@ -55,9 +55,13 @@ export const ADMIN_CAPABILITY_ERROR_CODES = new Set([
   "security_backend_not_connected",
   "audit_rpc_not_connected",
   "admin_rpc_not_connected",
+  "admin_directory_capability_unknown",
+  "admin_schema_not_exposed",
+  "admin_backend_unavailable",
   "role_writes_not_connected",
   "agency_schema_not_available",
   "notification_retry_not_supported",
+  "session_revocation_not_supported",
 ]);
 
 export function adminSectionId(section: AdminSection): AdminModuleId {

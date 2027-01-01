@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { handleAdminRequest } from '../backend/admin-route-handler.ts';
 import { AdminApiError, assertAdminPermissionRpcResult, readAdminJson } from '../backend/admin-api.ts';
 import { AdminTargetError, assertAdminDatabaseTarget } from '../backend/admin-database-target.ts';
+import { classifyAdminRestProbe } from '../backend/admin-rest-health.ts';
 
 const identity = {
   sub: '11111111-1111-4111-8111-111111111111',
@@ -42,7 +43,7 @@ function dependencies(overrides = {}) {
     saveSettings: async () => ({ defaultExpiryDays: 45, maxExpiryDays: 180 }),
     searchAppAudit: async () => ({ rows: [auditRow], total: 1 }),
     decideMarketplace: async () => undefined,
-    getAdminDirectory: async () => ({ profiles: [{ auth_user_id: identity.sub, display_name: 'Synthetic Admin' }], roles: [], assignments: [], invitations: [], invitations_supported: false, role_writes_supported: false }),
+    getAdminDirectory: async () => ({ profiles: [{ auth_user_id: identity.sub, display_name: 'Synthetic Admin' }], roles: [], assignments: [], invitations: [], profiles_supported: true, roles_supported: true, assignments_supported: true, invitations_supported: false, role_writes_supported: false, capability_metadata_complete: true }),
     getMarketplaceQueue: async (_context, kind) => kind === 'creator' ? [creator] : [campaign],
     getSecurityOverview: async () => ({ profile: { status: 'active' }, mfa: { has_verified_totp: true, totp_factor_count: 1, totp_verified_factor_count: 1 }, authentication: { aal: 'aal2', session_registered: true, active_admin: true, verified_totp: true }, sessions: [], events: [], alerts: [], read_only: true, session_revocation_supported: false }),
     searchSupabaseAudit: async () => ({ rows: [auditRow], total: 1 }),
@@ -115,6 +116,37 @@ test('all fifteen navigation modules use their own permission and return a real 
   }
   assert.equal((await handleAdminRequest(request('agencies'), 'agencies', deps)).status, 200);
   assert.equal((await json(await handleAdminRequest(request('agencies'), 'agencies', deps))).body.code, 'agency_schema_not_available');
+});
+
+test('directory accepts roles.read as a fallback without hiding schema failures', async () => {
+  const { deps, calls } = dependencies({
+    requireAdminPermission: async (_request, permission) => {
+      calls.push(['authorize', permission]);
+      if (permission === 'admins.read') throw new AdminApiError(403, 'admin_permission_denied', 'Denied.');
+      return context;
+    },
+  });
+  const { response, body } = await json(await handleAdminRequest(request('admins'), 'admins', deps));
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [['authorize', 'admins.read'], ['authorize', 'roles.read']]);
+  assert.equal(body.status, 'ready');
+
+  const failed = dependencies({ requireAdminPermission: async () => { throw new AdminApiError(503, 'admin_schema_not_exposed', 'Schema unavailable.'); } });
+  const result = await json(await handleAdminRequest(request('admins'), 'admins', failed.deps));
+  assert.equal(result.response.status, 200);
+  assert.equal(result.body.status, 'unavailable');
+  assert.equal(result.body.code, 'admin_schema_not_exposed');
+});
+
+test('directory metadata gaps remain unavailable instead of a connected empty response', async () => {
+  const { deps } = dependencies({
+    getAdminDirectory: async () => ({ profiles: [], roles: [], assignments: [], invitations: [], capability_metadata_complete: false }),
+  });
+  const { response, body } = await json(await handleAdminRequest(request('admins'), 'admins', deps));
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'unavailable');
+  assert.equal(body.capability, 'unavailable');
+  assert.equal(body.code, 'admin_directory_capability_unknown');
 });
 
 test('configuration and schema failures stay capability states without hiding authorization denials', async () => {
@@ -279,4 +311,89 @@ test('missing RPCs, missing app tables, target errors, and final 503s become exp
   assert.equal(failure.response.status, 500);
   assert.equal(failure.body.code, 'admin_operation_failed');
   assert.doesNotMatch(failure.body.error, /sensitive database detail/);
+});
+
+test('Preview health reports the real admin RPC state separately from database health', async () => {
+  const { deps } = dependencies();
+  const { body } = await json(await handleAdminRequest(request('health'), 'health', deps));
+  assert.equal(body.data.ok, true);
+  assert.equal(body.data.rest.state, 'ok');
+  assert.equal(body.data.rest.schema, 'exposed');
+  assert.equal(body.data.rest.rpc, 'available');
+  assert.equal(body.data.rest.authorization, 'allowed');
+});
+
+test('Preview health distinguishes schema and RPC availability failures', async () => {
+  for (const [code, state, schema, rpc] of [
+    ['PGRST106', 'schema_not_exposed', 'not_exposed', 'unknown'],
+    ['PGRST202', 'rpc_unavailable', 'exposed', 'unavailable'],
+  ]) {
+    const error = { code, message: code === 'PGRST106' ? 'The schema must be one of public' : 'Could not find the function in the schema cache' };
+    const probe = classifyAdminRestProbe({ error });
+    const healthContext = {
+      ...context,
+      authorizationProbe: probe,
+      client: { ...context.client, schema: () => ({ rpc: async () => ({ data: null, error }) }) },
+    };
+    const { deps } = dependencies({ requireAdminPermission: async () => healthContext });
+    const { body } = await json(await handleAdminRequest(request('health'), 'health', deps));
+    assert.equal(body.data.ok, false);
+    assert.equal(body.data.rest.state, state);
+    assert.equal(body.data.rest.schema, schema);
+    assert.equal(body.data.rest.rpc, rpc);
+    assert.equal(body.data.authorization.state, state);
+    assert.doesNotMatch(JSON.stringify(body), /schema must be one of|Could not find the function/);
+  }
+});
+
+test('Preview health still probes REST when the app database is not configured', async () => {
+  let databaseCalls = 0;
+  let restCalls = 0;
+  const healthContext = {
+    ...context,
+    client: { ...context.client, schema: () => ({ rpc: async () => { restCalls += 1; return { data: true, error: null }; } }) },
+  };
+  const { deps } = dependencies({
+    requireAdminPermission: async () => healthContext,
+    assertAdminDatabaseTarget: () => { throw new AdminTargetError('database_not_configured', 'missing'); },
+    checkDatabaseHealth: async () => { databaseCalls += 1; return { ok: true }; },
+  });
+  const { body } = await json(await handleAdminRequest(request('health'), 'health', deps));
+  assert.equal(databaseCalls, 0);
+  assert.equal(restCalls, 1);
+  assert.equal(body.data.ok, false);
+  assert.equal(body.data.rest.state, 'ok');
+  assert.equal(body.data.database.ok, false);
+});
+
+test('a wrong database target prevents both database and REST health probes', async () => {
+  let databaseCalls = 0;
+  let restCalls = 0;
+  const healthContext = {
+    ...context,
+    client: { ...context.client, schema: () => ({ rpc: async () => { restCalls += 1; return { data: true, error: null }; } }) },
+  };
+  const { deps } = dependencies({
+    requireAdminPermission: async () => healthContext,
+    assertAdminDatabaseTarget: () => { throw new AdminTargetError('database_target_not_allowed', 'wrong target'); },
+    checkDatabaseHealth: async () => { databaseCalls += 1; return { ok: true }; },
+  });
+  const { body } = await json(await handleAdminRequest(request('health'), 'health', deps));
+  assert.equal(databaseCalls, 0);
+  assert.equal(restCalls, 0);
+  assert.equal(body.code, 'database_target_not_allowed');
+  assert.equal(body.status, 'unavailable');
+});
+
+test('Production retains its existing public bootstrap health probe contract', async () => {
+  const productionContext = {
+    ...context,
+    production: true,
+    client: { ...context.client, schema: () => ({ rpc: async () => ({ data: false, error: null }) }) },
+  };
+  const { deps } = dependencies({ requireAdminPermission: async () => productionContext });
+  const { body } = await json(await handleAdminRequest(request('health'), 'health', deps));
+  assert.equal(body.data.ok, true);
+  assert.equal(body.data.rest.ok, true);
+  assert.equal(body.data.rest.state, undefined);
 });

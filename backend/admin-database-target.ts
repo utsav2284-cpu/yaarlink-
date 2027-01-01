@@ -34,8 +34,10 @@ function validatePoolConfig(env: Record<string, string | undefined>): void {
  */
 export function assertAdminDatabaseTarget(env: Record<string, string | undefined> = process.env): void {
   let deployment: string;
+  let resolvedDeployment: string | undefined;
   try {
-    deployment = resolveAdminDeploymentEnvironment(env.VERCEL_ENV, env.NEXT_PUBLIC_VERCEL_ENV) ?? "development";
+    resolvedDeployment = resolveAdminDeploymentEnvironment(env.VERCEL_ENV, env.NEXT_PUBLIC_VERCEL_ENV);
+    deployment = resolvedDeployment ?? "development";
   } catch {
     throw new AdminTargetError("database_target_not_allowed", "The admin browser and API database environments do not match. No database connection was attempted.");
   }
@@ -58,6 +60,9 @@ export function assertAdminDatabaseTarget(env: Record<string, string | undefined
   }
 
   const local = isLoopback(url.hostname) || (!url.hostname && url.searchParams.get("host")?.startsWith("/"));
+  if (!local && (!resolvedDeployment || deployment === "development")) {
+    throw new AdminTargetError("database_target_not_allowed", "A remote admin database requires explicit, matching Preview or Production environment selectors.");
+  }
   if (local && deployment !== "production") {
     // Connection validation still applies to loopback URLs.
     validatePoolConfig(env);

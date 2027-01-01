@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getBearerToken } from "./health-diagnostics";
-import { requireAdminSupabaseTarget, resolveAdminDeploymentEnvironment } from "@/lib/admin-target-config";
+import { assertAdminSupabaseProjectConsistency, requireAdminSupabaseTarget, resolveAdminDeploymentEnvironment } from "@/lib/admin-target-config";
 import { verifyPreviewIdentity, verifyProductionIdentity } from "./admin-preview-verified-identity.mjs";
 import { isAllowedMutationOrigin } from "@/shared/csrf";
 import { logEvent } from "./observability";
+import { classifyAdminRestProbe, type AdminRestProbeHealth } from "./admin-rest-health";
 import { adminPermissionRpcTarget } from "./admin-permission-target";
 
 // Schema-qualified Preview functions need an ungenerated, dynamic client type.
@@ -15,6 +16,13 @@ export type AdminContext = {
   client: AdminClient;
   token: string;
   production: boolean;
+  /** Present for the health probe when the permission RPC itself is unavailable. */
+  authorizationProbe?: AdminRestProbeHealth;
+};
+
+export type AdminPermissionOptions = {
+  /** Allow only Preview health to inspect an unavailable authorization RPC. */
+  probeOnly?: boolean;
 };
 
 export class AdminApiError extends Error {
@@ -115,14 +123,15 @@ function adminCredentials(): { url: string; production: boolean; key: string } {
   const key = deployment === "production"
     ? process.env.NEXT_PUBLIC_YAARLINK_ADMIN_PUBLISHABLE_KEY
     : process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!key?.trim()) {
-    throw new AdminApiError(503, "admin_auth_not_configured", "Admin authentication is not configured.");
+  if (!key?.trim() || !configuredUrl?.trim()) {
+    throw new AdminApiError(503, "admin_auth_not_configured", "Admin authentication is not configured for this environment.");
   }
   try {
+    assertAdminSupabaseProjectConsistency(process.env, deployment);
     const target = requireAdminSupabaseTarget(deployment, configuredUrl);
     return { ...target, key };
   } catch {
-    throw new AdminApiError(503, "admin_auth_not_configured", "Admin authentication is not configured for this environment.");
+    throw new AdminApiError(503, "admin_environment_mismatch", "The admin Supabase project does not match the deployment environment. Access remains denied.");
   }
 }
 
@@ -131,7 +140,11 @@ function adminCredentials(): { url: string; production: boolean; key: string } {
  * database to re-check active admin, AAL2, current session, TOTP and role.
  * The browser never supplies an identity or permission claim to this function.
  */
-export async function requireAdminPermission(request: Request, permission: string): Promise<AdminContext> {
+export async function requireAdminPermission(
+  request: Request,
+  permission: string,
+  options: AdminPermissionOptions = {},
+): Promise<AdminContext> {
   assertAdminMutationOrigin(request);
   const token = getBearerToken(request.headers.get("authorization"));
   if (!token || token.length > 8192) {
@@ -154,14 +167,42 @@ export async function requireAdminPermission(request: Request, permission: strin
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
+
+  const handleProbe = (probe: AdminRestProbeHealth): AdminContext => {
+    // Only Preview System Health may inspect an unavailable RPC. It receives
+    // no module data and remains degraded even if a later probe succeeds.
+    if (options.probeOnly && !production && probe.state !== "ok"
+      && probe.state !== "authorization_denied" && probe.state !== "authentication_failed") {
+      return Object.freeze({ identity, client, token, production, authorizationProbe: probe });
+    }
+    if (probe.state === "ok") {
+      return Object.freeze({ identity, client, token, production, authorizationProbe: probe });
+    }
+    if (probe.state === "schema_not_exposed") {
+      throw new AdminApiError(503, "admin_schema_not_exposed", "The admin schema is not exposed by PostgREST. Access remains denied.");
+    }
+    if (probe.state === "rpc_unavailable" || probe.state === "transport_unavailable" || probe.state === "invalid_response" || probe.state === "unknown") {
+      throw new AdminApiError(503, probe.state === "transport_unavailable" ? "admin_backend_unavailable" : "admin_rpc_not_connected", "The admin authorization RPC could not be completed. Access remains denied.");
+    }
+    if (probe.state === "authentication_failed") {
+      throw new AdminApiError(401, "admin_auth_invalid", "The admin session could not be verified by PostgREST.");
+    }
+    throw new AdminApiError(403, "admin_permission_denied", "Your admin role does not allow this operation.");
+  };
+
+  if (!permission.trim()) {
+    throw new AdminApiError(500, "invalid_permission", "No valid admin permission was supplied.");
+  }
+
   const permissionTarget = adminPermissionRpcTarget(production);
+  let probe: AdminRestProbeHealth;
   try {
     // Production exposes only narrow public RPC wrappers. Preview stays on its
     // isolated admin schema. Both predicates re-check current DB-side RBAC.
     const result = permissionTarget.schema === "public"
       ? await client.rpc(permissionTarget.functionName, { p_key: permission })
       : await client.schema(permissionTarget.schema).rpc(permissionTarget.functionName, { p_key: permission });
-    assertAdminPermissionRpcResult(result);
+    probe = classifyAdminRestProbe(result);
   } catch (error) {
     if (error instanceof AdminApiError) throw error;
     logEvent("warn", "admin.permission_check_failed", {
@@ -169,13 +210,9 @@ export async function requireAdminPermission(request: Request, permission: strin
       environment: production ? "production" : "preview",
       errorName: error instanceof Error ? error.name : "Error",
     });
-    if (isAdminSchemaUnavailableError(error)) {
-      throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
-    }
-    throw new AdminApiError(503, "admin_authorization_backend_failed", "The admin authorization backend could not complete the permission check. Access remains denied.");
+    probe = classifyAdminRestProbe({ error });
   }
-
-  return Object.freeze({ identity, client, token, production });
+  return handleProbe(probe);
 }
 
 export async function readAdminJson(request: Request): Promise<Record<string, unknown>> {

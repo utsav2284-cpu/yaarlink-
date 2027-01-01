@@ -51,12 +51,11 @@ function allowlistedRows(value: unknown, fields: readonly string[]): AdminRecord
   return rows;
 }
 
-function directoryCapability(value: unknown, rows: AdminRecord[]): boolean | undefined {
-  // Newer Preview RPCs report each section explicitly. For an older response,
-  // a non-empty section proves availability; an empty section remains unknown
-  // rather than being mislabeled as a genuine zero-count result.
-  if (typeof value === "boolean") return value;
-  return rows.length > 0 ? true : undefined;
+function directoryCapability(value: unknown): boolean | undefined {
+  // Empty arrays do not prove that a section was authorized. The Preview RPC
+  // must explicitly report each capability; older/malformed responses remain
+  // unknown instead of being presented as a connected empty directory.
+  return typeof value === "boolean" ? value : undefined;
 }
 
 function invalidRpcResponse(fallbackCode: string): never {
@@ -137,9 +136,12 @@ export async function getAdminDirectory(context: AdminContext): Promise<Record<s
     const assignments = allowlistedRows(result.data.assignments, ["auth_user_id", "role_key", "granted_at", "expires_at", "is_current", "revoked_at", "revoke_reason"]);
     const invitations = allowlistedRows(result.data.invitations, ["id", "email", "status", "intended_role_key", "expires_at", "accepted_at", "created_at"]);
     if (!profiles || !roles || !assignments || !invitations) invalidRpcResponse("admin_directory_failed");
-    const profilesSupported = directoryCapability(result.data.profiles_supported, profiles);
-    const rolesSupported = directoryCapability(result.data.roles_supported, roles);
-    const assignmentsSupported = directoryCapability(result.data.assignments_supported, assignments);
+    const profilesSupported = directoryCapability(result.data.profiles_supported);
+    const rolesSupported = directoryCapability(result.data.roles_supported);
+    const assignmentsSupported = directoryCapability(result.data.assignments_supported);
+    const invitationsSupported = directoryCapability(result.data.invitations_supported);
+    const roleWritesSupported = directoryCapability(result.data.role_writes_supported);
+    const capabilities = [profilesSupported, rolesSupported, assignmentsSupported, invitationsSupported, roleWritesSupported];
     return {
       profiles,
       roles,
@@ -148,8 +150,9 @@ export async function getAdminDirectory(context: AdminContext): Promise<Record<s
       ...(profilesSupported === undefined ? {} : { profiles_supported: profilesSupported }),
       ...(rolesSupported === undefined ? {} : { roles_supported: rolesSupported }),
       ...(assignmentsSupported === undefined ? {} : { assignments_supported: assignmentsSupported }),
-      invitations_supported: result.data.invitations_supported === true,
-      role_writes_supported: result.data.role_writes_supported === true,
+      ...(invitationsSupported === undefined ? {} : { invitations_supported: invitationsSupported }),
+      ...(roleWritesSupported === undefined ? {} : { role_writes_supported: roleWritesSupported }),
+      capability_metadata_complete: capabilities.every((capability) => typeof capability === "boolean"),
     };
   }
 
@@ -168,8 +171,12 @@ export async function getAdminDirectory(context: AdminContext): Promise<Record<s
     roles: roles.data ?? [],
     assignments: assignments.data ?? [],
     invitations: [],
+    profiles_supported: true,
+    roles_supported: true,
+    assignments_supported: true,
     invitations_supported: false,
     role_writes_supported: false,
+    capability_metadata_complete: true,
   };
 }
 

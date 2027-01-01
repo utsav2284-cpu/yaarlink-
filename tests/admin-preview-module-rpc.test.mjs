@@ -146,6 +146,28 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
   }
 });
 
+test('mediated marketplace RPCs never fall back to synthetic preview rows', async () => {
+  const db = await syntheticDatabase();
+  try {
+    await db.exec(await readFile('supabase/migrations/202611060011_admin_preview_marketplace_review.sql', 'utf8'));
+    await db.exec(`
+      insert into preview.preview_creators(id) values ('11111111-1111-4111-8111-111111111111');
+      insert into preview.preview_campaigns(id) values ('66666666-6666-4111-8111-111111111111');
+    `);
+    await allow(db, 'creators.review');
+    await assert.rejects(db.query("select admin.marketplace_review_queue('creator')"), /marketplace_not_connected/);
+    await allow(db, 'campaigns.review');
+    await assert.rejects(db.query("select admin.marketplace_review_queue('campaign')"), /marketplace_not_connected/);
+    await allow(db, 'creators.approve');
+    await assert.rejects(
+      db.query("select admin.marketplace_review_decision('creator', '11111111-1111-4111-8111-111111111111', 'approve', null)"),
+      /marketplace_not_connected/,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test('Preview module RPC draft refuses a public marketplace/Production schema', async () => {
   const db = await syntheticDatabase({ publicMarketplace: true });
   try {
