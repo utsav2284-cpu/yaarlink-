@@ -32,11 +32,19 @@ function validatePoolConfig(env: Record<string, string | undefined>): void {
  * loopback only. Production code remains pinned to its existing target, but
  * this branch does not run or authorize any migration.
  */
-export function assertAdminDatabaseTarget(env: Record<string, string | undefined> = process.env): void {
+export function assertAdminDatabaseTarget(env?: Record<string, string | undefined>): void {
+  // Keep direct process.env member accesses in the default hosted path. Next.js
+  // inlines those references into the server bundle; reading them through a
+  // dynamic process.env object does not, allowing a stale runtime browser value
+  // to disagree with the already-verified API selector.
+  const target = env ?? process.env;
+  const runtimeEnvironment = !env || env === process.env;
+  const serverEnvironment = runtimeEnvironment ? process.env.VERCEL_ENV : env?.VERCEL_ENV;
+  const publicEnvironment = runtimeEnvironment ? process.env.NEXT_PUBLIC_VERCEL_ENV : env?.NEXT_PUBLIC_VERCEL_ENV;
   let deployment: string;
   let resolvedDeployment: string | undefined;
   try {
-    resolvedDeployment = resolveAdminDeploymentEnvironment(env.VERCEL_ENV, env.NEXT_PUBLIC_VERCEL_ENV);
+    resolvedDeployment = resolveAdminDeploymentEnvironment(serverEnvironment, publicEnvironment);
     deployment = resolvedDeployment ?? "development";
   } catch {
     throw new AdminTargetError("database_target_not_allowed", "The admin browser and API database environments do not match. No database connection was attempted.");
@@ -44,7 +52,7 @@ export function assertAdminDatabaseTarget(env: Record<string, string | undefined
   if (!["production", "preview", "development"].includes(deployment)) {
     throw new AdminTargetError("database_target_not_allowed", "The admin database environment is not recognized.");
   }
-  const connection = env.DATABASE_URL;
+  const connection = target.DATABASE_URL;
   if (!connection?.trim()) {
     throw new AdminTargetError("database_not_configured", "The marketplace database is not configured for this environment.");
   }
@@ -65,7 +73,7 @@ export function assertAdminDatabaseTarget(env: Record<string, string | undefined
   }
   if (local && deployment !== "production") {
     // Connection validation still applies to loopback URLs.
-    validatePoolConfig(env);
+    validatePoolConfig(target);
     return;
   }
 
@@ -83,5 +91,5 @@ export function assertAdminDatabaseTarget(env: Record<string, string | undefined
   }
 
   // This also rejects unverified remote TLS and insecure connection settings.
-  validatePoolConfig(env);
+  validatePoolConfig(target);
 }
