@@ -19,3 +19,25 @@ test('local loopback remains available without weakening remote target checks', 
   assert.doesNotThrow(() => assertAdminDatabaseTarget({ DATABASE_URL: 'postgresql://app:example@localhost:5432/postgres' }));
   assert.throws(() => assertAdminDatabaseTarget({ VERCEL_ENV: 'preview', NEXT_PUBLIC_VERCEL_ENV: 'production', DATABASE_URL: preview }), /do not match/);
 });
+
+test('the default runtime path uses matching selectors and still rejects a stale browser value', () => {
+  const names = ['VERCEL_ENV', 'NEXT_PUBLIC_VERCEL_ENV', 'DATABASE_URL', 'DATABASE_CA_CERT'] as const;
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  try {
+    process.env.VERCEL_ENV = 'production';
+    process.env.NEXT_PUBLIC_VERCEL_ENV = 'production';
+    process.env.DATABASE_URL = production;
+    process.env.DATABASE_CA_CERT = pem;
+    assert.doesNotThrow(() => assertAdminDatabaseTarget());
+    assert.doesNotThrow(() => assertAdminDatabaseTarget(process.env));
+
+    process.env.NEXT_PUBLIC_VERCEL_ENV = 'preview';
+    assert.throws(() => assertAdminDatabaseTarget(), (error) => error instanceof AdminTargetError && error.code === 'database_target_not_allowed');
+  } finally {
+    for (const name of names) {
+      const value = previous.get(name);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
