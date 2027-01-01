@@ -65,6 +65,8 @@ const UNAVAILABLE_CODES = new Set([
   "database_not_configured",
   "database_target_not_allowed",
   "database_schema_not_connected",
+  "admin_environment_mismatch",
+  "admin_auth_not_configured",
   "marketplace_not_connected",
   "security_backend_not_connected",
   "audit_rpc_not_connected",
@@ -243,12 +245,18 @@ async function healthResult(context: AdminContext, deps: AdminRouteDependencies 
   // database target, even though the probe itself is read-only.
   deps.assertAdminDatabaseTarget();
   const database = await deps.checkDatabaseHealth();
+  // A public bootstrap RPC can succeed while the admin schema is not exposed.
+  // In Preview, probe the same schema-qualified permission path used by the
+  // protected admin API instead of reporting a misleading healthy REST state.
+  const restProbe = context.production
+    ? context.client.schema("public").rpc("first_admin_setup_available")
+    : context.client.schema("admin").rpc("has_permission", { p_key: "dashboard.view" });
   const [auth, rest] = await Promise.all([
     context.client.auth.getUser(context.token),
-    context.client.schema("public").rpc("first_admin_setup_available"),
+    restProbe,
   ]);
   const authOk = !auth.error && Boolean(auth.data.user);
-  const restOk = !rest.error;
+  const restOk = !rest.error && (context.production || rest.data === true);
   const ok = database.ok && authOk && restOk;
   return {
     ok,
@@ -334,7 +342,10 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "collaborations":
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
     case "brands": return payload(module, await deps.listBrands());
-    case "agencies": return adminUnavailable(module, "Agency management requires a dedicated agency schema. CRM contacts have not been relabelled as agencies.", "agency_schema_not_available");
+    case "agencies": return {
+      ...adminUnavailable(module, "Agency management requires a dedicated agency schema. CRM contacts have not been relabelled as agencies.", "agency_schema_not_available"),
+      capability: "unsupported" as const,
+    };
     case "users": return payload(module, await deps.listUsers(), { data: { session_revocation_supported: true, account_suspension_supported: false } });
     case "reports": {
       const result = await deps.listReports();
@@ -356,13 +367,24 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "admins": {
       const result = await deps.getAdminDirectory(context);
       const profiles = Array.isArray(result.profiles) ? result.profiles as Record<string, unknown>[] : [];
-      return payload(module, profiles, { status: profiles.length ? "ready" : "empty", data: result });
+      const roles = Array.isArray(result.roles) ? result.roles : [];
+      const assignments = Array.isArray(result.assignments) ? result.assignments : [];
+      const invitations = Array.isArray(result.invitations) ? result.invitations : [];
+      const hasDirectoryRecords = profiles.length + roles.length + assignments.length + invitations.length > 0;
+      const partiallyAuthorized = result.profiles_supported === false || result.roles_supported === false || result.assignments_supported === false || result.invitations_supported === false;
+      return payload(module, profiles, {
+        status: hasDirectoryRecords ? "ready" : "empty",
+        capability: partiallyAuthorized ? "partial" : "connected",
+        data: result,
+      });
     }
     case "security": {
       const result = await deps.getSecurityOverview(context);
       const sessions = Array.isArray(result.sessions) ? result.sessions as Record<string, unknown>[] : [];
+      const events = Array.isArray(result.events) ? result.events : [];
+      const alerts = Array.isArray(result.alerts) ? result.alerts : [];
       return payload(module, sessions, {
-        status: sessions.length ? "ready" : "empty",
+        status: sessions.length + events.length + alerts.length > 0 ? "ready" : "empty",
         data: { ...result, read_only: true, session_revocation_supported: false },
       });
     }

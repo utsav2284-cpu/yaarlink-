@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAdminRequest } from '../backend/admin-route-handler.ts';
 import { AdminApiError, readAdminJson } from '../backend/admin-api.ts';
-import { AdminTargetError } from '../backend/admin-database-target.ts';
+import { AdminTargetError, assertAdminDatabaseTarget } from '../backend/admin-database-target.ts';
 
 const identity = {
   sub: '11111111-1111-4111-8111-111111111111',
@@ -73,6 +73,13 @@ const modulePermissions = {
   audit: 'audit.read', notifications: 'notifications.manage', settings: 'site_config.read', health: 'dashboard.view',
 };
 
+test('conflicting browser and server targets fail before opening a database pool', () => {
+  assert.throws(() => assertAdminDatabaseTarget({
+    VERCEL_ENV: 'preview', NEXT_PUBLIC_VERCEL_ENV: 'production',
+    DATABASE_URL: 'postgresql://unused@example.invalid/postgres',
+  }), (error: unknown) => error instanceof AdminTargetError && error.code === 'database_target_not_allowed');
+});
+
 test('all fifteen navigation modules use their own permission and return a real response shape', async () => {
   const { deps, calls } = dependencies();
   for (const [module, permission] of Object.entries(modulePermissions)) {
@@ -88,6 +95,33 @@ test('all fifteen navigation modules use their own permission and return a real 
   }
   assert.equal((await handleAdminRequest(request('agencies'), 'agencies', deps)).status, 200);
   assert.equal((await json(await handleAdminRequest(request('agencies'), 'agencies', deps))).body.code, 'agency_schema_not_available');
+});
+
+test('configuration and schema failures stay capability states without hiding authorization denials', async () => {
+  const mismatch = dependencies({ requireAdminPermission: async () => { throw new AdminApiError(503, 'admin_environment_mismatch', 'The admin browser and API environments do not match.'); } });
+  const configuration = await json(await handleAdminRequest(request('brands'), 'brands', mismatch.deps));
+  assert.equal(configuration.response.status, 200);
+  assert.equal(configuration.body.status, 'unavailable');
+  assert.equal(configuration.body.code, 'admin_environment_mismatch');
+
+  const denied = dependencies({ requireAdminPermission: async () => { throw new AdminApiError(403, 'admin_permission_denied', 'Your admin role does not allow this operation.'); } });
+  const permission = await json(await handleAdminRequest(request('brands'), 'brands', denied.deps));
+  assert.equal(permission.response.status, 403);
+  assert.equal(permission.body.code, 'admin_permission_denied');
+});
+
+test('Security status reflects returned events and alerts even when the session registry is empty', async () => {
+  const { deps } = dependencies({ getSecurityOverview: async () => ({
+    profile: { status: 'active' },
+    mfa: { has_verified_totp: true, totp_factor_count: 1, totp_verified_factor_count: 1 },
+    authentication: { aal: 'aal2', session_registered: true, active_admin: true, verified_totp: true },
+    sessions: [], events: [{ id: 'event-1', event_type: 'synthetic.event' }], alerts: [], read_only: true,
+  }) });
+  const result = await json(await handleAdminRequest(request('security'), 'security', deps));
+  assert.equal(result.body.status, 'ready');
+  assert.deepEqual(result.body.rows, []);
+  assert.equal(result.body.data.read_only, true);
+  assert.equal(result.body.data.session_revocation_supported, false);
 });
 
 test('review is mutation-only and every supported mutation selects the operation permission', async () => {

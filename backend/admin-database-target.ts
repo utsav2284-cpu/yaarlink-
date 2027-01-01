@@ -1,4 +1,5 @@
 import { getDatabasePoolConfig, normalizeDatabaseConnectionString } from "./db/connection-config";
+import { resolveAdminDeploymentEnvironment } from "@/lib/admin-target-config";
 
 export class AdminTargetError extends Error {
   readonly code: "database_not_configured" | "database_target_not_allowed";
@@ -32,7 +33,12 @@ function validatePoolConfig(env: Record<string, string | undefined>): void {
  * this branch does not run or authorize any migration.
  */
 export function assertAdminDatabaseTarget(env: Record<string, string | undefined> = process.env): void {
-  const deployment = env.VERCEL_ENV ?? env.NEXT_PUBLIC_VERCEL_ENV ?? "development";
+  let deployment: string;
+  try {
+    deployment = resolveAdminDeploymentEnvironment(env.VERCEL_ENV, env.NEXT_PUBLIC_VERCEL_ENV) ?? "development";
+  } catch {
+    throw new AdminTargetError("database_target_not_allowed", "The admin browser and API database environments do not match. No database connection was attempted.");
+  }
   if (!["production", "preview", "development"].includes(deployment)) {
     throw new AdminTargetError("database_target_not_allowed", "The admin database environment is not recognized.");
   }

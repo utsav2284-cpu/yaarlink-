@@ -2,6 +2,23 @@ import { requirePreviewSupabaseUrl } from "./admin-preview-config.ts";
 
 const PRODUCTION_URL = "https://dqhxgwzjwzvpqiilteld.supabase.co";
 
+/**
+ * Resolve the deployment selector without allowing a stale browser bundle and
+ * a server runtime to choose different Supabase tenants. Empty values retain
+ * the existing Preview/development fallback behavior.
+ */
+export function resolveAdminDeploymentEnvironment(
+  serverEnvironment: string | undefined,
+  publicEnvironment: string | undefined,
+): string | undefined {
+  const server = serverEnvironment?.trim();
+  const browser = publicEnvironment?.trim();
+  if (server && browser && server !== browser) {
+    throw new Error("Admin browser and API environments do not match.");
+  }
+  return server ?? browser;
+}
+
 /** Only the actual Production deployment can select Production admin Auth.
  * A missing, ambiguous, or unexpected Production URL fails closed. Preview
  * deployments remain pinned to the separate Preview project.

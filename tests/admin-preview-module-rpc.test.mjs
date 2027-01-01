@@ -6,12 +6,13 @@ import { PGlite } from '@electric-sql/pglite';
 const migration = await readFile('supabase/migrations/202612240001_admin_preview_module_rpc.sql', 'utf8');
 const auditRedactionMigration = await readFile('supabase/migrations/202612240002_admin_preview_audit_redaction.sql', 'utf8');
 const securityReadOnlyMigration = await readFile('supabase/migrations/202612240003_admin_preview_security_read_only.sql', 'utf8');
+const directoryCapabilitiesMigration = await readFile('supabase/migrations/202612240004_admin_preview_directory_capabilities.sql', 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const target = '22222222-2222-4222-8222-222222222222';
 const session = '33333333-3333-4333-8333-333333333333';
 const otherSession = '44444444-4444-4111-8111-444444444444';
 
-async function syntheticDatabase({ publicMarketplace = false } = {}) {
+async function syntheticDatabase({ publicMarketplace = false, emptyDirectory = false } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -63,6 +64,9 @@ async function syntheticDatabase({ publicMarketplace = false } = {}) {
     insert into audit.audit_log(id, occurred_at, actor_auth_user_id, action, resource_type, resource_id, outcome, aal_at_action, request_id, reason)
     values (1, now(), '${actor}', 'report.resolve', 'report', 'report-1', 'success', 'aal2', '88888888-8888-4888-8888-888888888888', 'sensitive synthetic reason');
   `);
+  if (emptyDirectory) {
+    await db.exec('delete from admin.admin_role_assignments; delete from admin.admin_profiles; delete from admin.admin_roles;');
+  }
   await db.exec(`select set_config('request.jwt.claims', jsonb_build_object('sub', '${actor}', 'session_id', '${session}', 'aal', 'aal2')::text, false);`);
   return db;
 }
@@ -77,10 +81,26 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
     await db.exec(migration);
     await db.exec(auditRedactionMigration);
     await db.exec(securityReadOnlyMigration);
+    await db.exec(directoryCapabilitiesMigration);
     await allow(db, 'admins.read');
     const directory = await db.query('select admin.admin_directory() as value');
     assert.equal(directory.rows[0].value.profiles.length, 2);
+    assert.equal(directory.rows[0].value.profiles_supported, true);
+    assert.equal(directory.rows[0].value.roles_supported, false);
+    assert.equal(directory.rows[0].value.assignments_supported, false);
+    assert.equal(directory.rows[0].value.invitations_supported, false);
     assert.equal(directory.rows[0].value.role_writes_supported, false);
+    assert.deepEqual(directory.rows[0].value.roles, []);
+    assert.deepEqual(directory.rows[0].value.assignments, []);
+
+    await allow(db, 'roles.read');
+    const roleDirectory = await db.query('select admin.admin_directory() as value');
+    assert.equal(roleDirectory.rows[0].value.profiles_supported, false);
+    assert.equal(roleDirectory.rows[0].value.roles_supported, true);
+    assert.equal(roleDirectory.rows[0].value.assignments_supported, true);
+    assert.deepEqual(roleDirectory.rows[0].value.profiles, []);
+    assert.equal(roleDirectory.rows[0].value.roles.length, 2);
+    assert.equal(roleDirectory.rows[0].value.assignments.length, 1);
 
     await allow(db, 'security.read');
     const security = await db.query('select admin.admin_security_overview() as value');
@@ -130,6 +150,38 @@ test('Preview module RPC draft refuses a public marketplace/Production schema', 
   const db = await syntheticDatabase({ publicMarketplace: true });
   try {
     await assert.rejects(db.exec(migration), /production_marketplace_schema_detected/);
+  } finally {
+    await db.close();
+  }
+});
+
+test('authorized empty directory sections remain empty while denied sections stay explicit', async () => {
+  const db = await syntheticDatabase({ emptyDirectory: true });
+  try {
+    await db.exec(migration);
+    await db.exec(directoryCapabilitiesMigration);
+    await allow(db, 'admins.read');
+    const profiles = await db.query('select admin.admin_directory() as value');
+    assert.equal(profiles.rows[0].value.profiles_supported, true);
+    assert.deepEqual(profiles.rows[0].value.profiles, []);
+    assert.equal(profiles.rows[0].value.roles_supported, false);
+    assert.deepEqual(profiles.rows[0].value.roles, []);
+
+    await allow(db, 'roles.read');
+    const roles = await db.query('select admin.admin_directory() as value');
+    assert.equal(roles.rows[0].value.roles_supported, true);
+    assert.equal(roles.rows[0].value.assignments_supported, true);
+    assert.deepEqual(roles.rows[0].value.roles, []);
+    assert.deepEqual(roles.rows[0].value.assignments, []);
+  } finally {
+    await db.close();
+  }
+});
+
+test('directory capability migration also refuses a Production-like schema', async () => {
+  const db = await syntheticDatabase({ publicMarketplace: true });
+  try {
+    await assert.rejects(db.exec(directoryCapabilitiesMigration), /production_marketplace_schema_detected/);
   } finally {
     await db.close();
   }

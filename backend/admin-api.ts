@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getBearerToken } from "./health-diagnostics";
-import { requireAdminSupabaseTarget } from "@/lib/admin-target-config";
+import { requireAdminSupabaseTarget, resolveAdminDeploymentEnvironment } from "@/lib/admin-target-config";
 import { verifyPreviewIdentity, verifyProductionIdentity } from "./admin-preview-verified-identity.mjs";
 import { isAllowedMutationOrigin } from "@/shared/csrf";
 import { logEvent } from "./observability";
@@ -69,7 +69,21 @@ export function assertAdminMutationOrigin(request: Request): void {
 }
 
 function deploymentEnvironment(): string | undefined {
-  return process.env.VERCEL_ENV ?? process.env.NEXT_PUBLIC_VERCEL_ENV;
+  try {
+    // next.config.ts bakes the browser selector into the client bundle. Never
+    // let that bundle and the API runtime select different Supabase tenants.
+    return resolveAdminDeploymentEnvironment(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_VERCEL_ENV);
+  } catch {
+    throw new AdminApiError(503, "admin_environment_mismatch", "The admin browser and API environments do not match. Redeploy the Preview with consistent configuration.");
+  }
+}
+
+function isAdminSchemaUnavailableError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
+  const message = "message" in error ? String(error.message) : "";
+  return ["PGRST106", "PGRST202", "PGRST203"].includes(code)
+    || /schema must be one of|could not find the function/i.test(message);
 }
 
 function adminCredentials(): { url: string; production: boolean; key: string } {
@@ -124,11 +138,17 @@ export async function requireAdminPermission(request: Request, permission: strin
     // current session, verified TOTP and the live role assignment on every
     // request. It is executable by authenticated in both pinned projects.
     const result = await client.schema("admin").rpc("has_permission", { p_key: permission });
+    if (result.error && isAdminSchemaUnavailableError(result.error)) {
+      throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
+    }
     if (result.error || result.data !== true) {
       throw new AdminApiError(403, "admin_permission_denied", "Your admin role does not allow this operation.");
     }
   } catch (error) {
     if (error instanceof AdminApiError) throw error;
+    if (isAdminSchemaUnavailableError(error)) {
+      throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
+    }
     throw new AdminApiError(403, "admin_permission_denied", "Your admin session or role could not be authorized.");
   }
 

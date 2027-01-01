@@ -39,6 +39,26 @@ export type AdminModulePayload = {
   data?: Record<string, unknown>;
 };
 
+/** Safe public error codes that have a capability state, not a generic 500. */
+export const ADMIN_CAPABILITY_ERROR_CODES = new Set([
+  "admin_permission_denied",
+  "aal2_required",
+  "admin_auth_required",
+  "admin_auth_invalid",
+  "admin_auth_not_configured",
+  "admin_environment_mismatch",
+  "database_not_configured",
+  "database_target_not_allowed",
+  "database_schema_not_connected",
+  "marketplace_not_connected",
+  "security_backend_not_connected",
+  "audit_rpc_not_connected",
+  "admin_rpc_not_connected",
+  "role_writes_not_connected",
+  "agency_schema_not_available",
+  "notification_retry_not_supported",
+]);
+
 export function adminSectionId(section: AdminSection): AdminModuleId {
   const definition = ADMIN_MODULE_DEFINITIONS.find((item) => item.label === section);
   if (!definition) throw new Error(`Unknown admin module: ${section}`);

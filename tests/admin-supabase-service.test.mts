@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getAdminDirectory,
+  getMarketplaceQueue,
   getSecurityOverview,
   searchSupabaseAudit,
   setAdminRole,
@@ -113,4 +114,34 @@ test("Production-only unsupported operations fail closed without calling a Previ
   await expectAdminError(searchSupabaseAudit(context, { query: "", action: "", from: null, to: null, limit: 50, offset: 0 }), 503, "audit_rpc_not_connected");
   await expectAdminError(setAdminRole(context, { userId: "11111111-1111-4111-8111-111111111111", role: "admin", action: "grant", reason: "" }), 503, "role_writes_not_connected");
   assert.equal(rpcCalls, 0);
+});
+
+test("Preview queue responses are allowlisted and malformed success is not an empty queue", async () => {
+  const { context, calls } = previewContext({ data: [{ id: "creator-1", display_name: "Real Creator", status: "pending", access_token: "must-not-leak" }], error: null });
+  assert.deepEqual(await getMarketplaceQueue(context, "creator"), [{ id: "creator-1", display_name: "Real Creator", status: "pending" }]);
+  assert.deepEqual(calls[0]?.slice(0, 3), ["rpc", "admin", "marketplace_review_queue"]);
+
+  const malformed = previewContext({ data: { rows: [] }, error: null });
+  await expectAdminError(getMarketplaceQueue(malformed.context, "creator"), 502, "marketplace_queue_failed");
+});
+
+test("schema exposure failures and malformed audit responses remain explicit errors", async () => {
+  const exposure = previewContext({ error: { code: "PGRST106", message: "The schema must be one of the following: public" } });
+  await expectAdminError(getAdminDirectory(exposure.context), 503, "admin_rpc_not_connected");
+
+  const malformedAudit = previewContext({ data: {}, error: null });
+  await expectAdminError(searchSupabaseAudit(malformedAudit.context, { query: "", action: "", from: null, to: null, limit: 50, offset: 0 }), 502, "audit_search_failed");
+});
+
+test("directory capability flags distinguish authorized empty sections from denied sections", async () => {
+  const { context } = previewContext({ data: {
+    profiles: [], roles: [], assignments: [], invitations: [],
+    profiles_supported: true, roles_supported: false, assignments_supported: false,
+    invitations_supported: false, role_writes_supported: false,
+  }, error: null });
+  const result = await getAdminDirectory(context);
+  assert.equal(result.profiles_supported, true);
+  assert.equal(result.roles_supported, false);
+  assert.equal(result.assignments_supported, false);
+  assert.deepEqual(result.profiles, []);
 });

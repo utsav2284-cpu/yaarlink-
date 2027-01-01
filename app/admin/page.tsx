@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminAuth, adminRpc } from "@/lib/admin-supabase";
-import { adminApi } from "@/frontend/components/admin/admin-api";
+import { adminApi, AdminApiClientError } from "@/frontend/components/admin/admin-api";
 import {
   AdminIcon,
   AdminShell,
@@ -14,6 +14,7 @@ import {
 } from "@/frontend/components/admin/admin-ui";
 import { AdminModuleView, EMPTY_MODULE_FILTERS } from "@/frontend/components/admin/admin-modules";
 import {
+  ADMIN_CAPABILITY_ERROR_CODES,
   adminSectionFromId,
   adminSectionId,
   decisionValidationError,
@@ -35,6 +36,8 @@ const initialFilters = () => Object.fromEntries(
   ADMIN_MODULE_DEFINITIONS.map((definition) => [definition.id, { ...EMPTY_MODULE_FILTERS }]),
 ) as Record<AdminModuleId, AdminModuleFilters>;
 
+type AdminErrorState = { message: string; code: string };
+
 export default function AdminControlCenter() {
   const router = useRouter();
   const production = process.env.NEXT_PUBLIC_VERCEL_ENV === "production";
@@ -46,10 +49,10 @@ export default function AdminControlCenter() {
   const [campaigns, setCampaigns] = useState<AdminRow[]>([]);
   const [queueLoading, setQueueLoading] = useState(true);
   const [queuesReady, setQueuesReady] = useState(false);
-  const [queueError, setQueueError] = useState("");
+  const [queueError, setQueueError] = useState<AdminErrorState | null>(null);
   const [payloads, setPayloads] = useState<Partial<Record<AdminModuleId, AdminModulePayload>>>({});
   const [moduleLoading, setModuleLoading] = useState<Partial<Record<AdminModuleId, boolean>>>({});
-  const [moduleErrors, setModuleErrors] = useState<Partial<Record<AdminModuleId, string>>>({});
+  const [moduleErrors, setModuleErrors] = useState<Partial<Record<AdminModuleId, AdminErrorState>>>({});
   const [filters, setFilters] = useState<Record<AdminModuleId, AdminModuleFilters>>(initialFilters);
   const filtersRef = useRef(filters);
   const [selected, setSelected] = useState<AdminRow | null>(null);
@@ -73,7 +76,7 @@ export default function AdminControlCenter() {
   const loadQueues = useCallback(async () => {
     if (!registrationComplete.current) return;
     setQueueLoading(true);
-    setQueueError("");
+    setQueueError(null);
     try {
       const [creatorResult, campaignResult] = await Promise.all([
         adminApi<AdminModulePayload>("creators"),
@@ -88,10 +91,14 @@ export default function AdminControlCenter() {
       setCreators(creatorResult.rows);
       setCampaigns(campaignResult.rows);
       setQueuesReady(true);
-      setQueueError("");
+      setQueueError(null);
     } catch (cause) {
       setCreators([]); setCampaigns([]); setQueuesReady(false);
-      setQueueError(cause instanceof Error ? cause.message : "Could not load the marketplace review queues. Check the admin configuration and try again.");
+      const clientError = cause instanceof AdminApiClientError ? cause : null;
+      setQueueError({
+        message: cause instanceof Error ? cause.message : "Could not load the marketplace review queues. Check the admin configuration and try again.",
+        code: clientError?.code ?? "marketplace_request_failed",
+      });
     } finally {
       setQueueLoading(false);
     }
@@ -116,7 +123,19 @@ export default function AdminControlCenter() {
       if (result.module !== target) throw new Error("Mismatched admin module response");
       setPayloads((currentState) => ({ ...currentState, [target]: result }));
     } catch (cause) {
-      setModuleErrors((currentState) => ({ ...currentState, [target]: cause instanceof Error ? cause.message : "The module could not be loaded." }));
+      const clientError = cause instanceof AdminApiClientError ? cause : null;
+      const errorState: AdminErrorState = {
+        message: cause instanceof Error ? cause.message : "The module could not be loaded.",
+        code: clientError?.code ?? "admin_request_failed",
+      };
+      setModuleErrors((currentState) => ({ ...currentState, [target]: errorState }));
+      // Never leave a previous successful payload looking like the result of
+      // a failed refresh. The next retry must return fresh authorized data.
+      setPayloads((currentState) => {
+        const next = { ...currentState };
+        delete next[target];
+        return next;
+      });
     } finally {
       setModuleLoading((currentState) => ({ ...currentState, [target]: false }));
     }
@@ -181,7 +200,7 @@ export default function AdminControlCenter() {
   const openReview = (row: AdminRow, reviewKind: ReviewKind) => {
     setKind(reviewKind); setSelected(row); setReason(""); setPendingAction(null); setMsg(""); setErr("");
   };
-  const closeReview = useCallback(() => { setSelected(null); setReason(""); setPendingAction(null); }, []);
+  const closeReview = useCallback(() => { setSelected(null); setReason(""); setPendingAction(null); }, [setReason]);
   const closeConfirmation = useCallback(() => { if (!deciding) setPendingAction(null); }, [deciding]);
 
   const requestDecision = (action: ReviewAction) => {
@@ -250,14 +269,15 @@ export default function AdminControlCenter() {
     module: target,
     status: queueError ? "unavailable" : queuesReady ? (target === "creators" ? creators : campaigns).length ? "ready" : "empty" : "empty",
     capability: queueError ? "unavailable" : "connected",
-    message: queueError || undefined,
-    code: queueError ? "marketplace_not_connected" : undefined,
+    message: queueError?.message,
+    code: queueError?.code,
     rows: target === "creators" ? creators : campaigns,
     data: { queueLimit: 200 },
   });
   const activePayload = section === "creators" || section === "campaigns" ? queuePayload(section) : payloads[section];
   const activeLoading = section === "creators" || section === "campaigns" ? queueLoading : section === "overview" ? queueLoading || Boolean(moduleLoading.overview) : Boolean(moduleLoading[section]);
-  const activeError = section === "creators" || section === "campaigns" ? undefined : moduleErrors[section];
+  const activeError = section === "creators" || section === "campaigns" ? undefined : moduleErrors[section]?.message;
+  const activeErrorCode = section === "creators" || section === "campaigns" ? undefined : moduleErrors[section]?.code;
   const selectedTitle = selected ? recordTitle(selected, kind) : "Review record";
   const canDecide = selected !== null && textValue(selected, "status") === "pending";
   const decisionDescription = selected && pendingAction
@@ -281,6 +301,7 @@ export default function AdminControlCenter() {
       payload={activePayload}
       loading={activeLoading}
       error={activeError}
+      errorCode={activeErrorCode && ADMIN_CAPABILITY_ERROR_CODES.has(activeErrorCode) ? activeErrorCode : undefined}
       busy={mutationBusy || deciding}
       filters={filters[section] ?? EMPTY_MODULE_FILTERS}
       onFiltersChange={(next) => updateFilters(section, next)}
