@@ -29,6 +29,7 @@ import {
   type ReviewKind,
 } from "./admin-review";
 import { downloadAdminCsv, saveBlob } from "./admin-api";
+import { AgencyManagementView } from "./agency-management";
 import styles from "./admin.module.css";
 
 export const EMPTY_MODULE_FILTERS: AdminModuleFilters = { query: "", tab: "all", from: "", to: "", page: 1 };
@@ -75,7 +76,7 @@ const DESCRIPTIONS: Record<AdminModuleId, string> = {
   campaigns: "Search campaign briefs and use the existing authorized approval or rejection workflow.",
   collaborations: "Application records and commercial proposals only. Separate deals, deliverables and payments are not inferred.",
   brands: "Brand profiles and their linked account details from the application database.",
-  agencies: "Agency relationships need a dedicated schema. No contact or CRM record is presented as an agency.",
+  agencies: "Manage real agency profiles, membership, verification, relationships and private document metadata. Platform roles remain separate.",
   users: "Account directory with verification state and supported session controls.",
   reports: "Review real reports, evidence fields and previous moderation decisions.",
   analytics: "Aggregates are calculated from records in the selected date range; no synthetic rollups are used.",
@@ -337,7 +338,7 @@ export function AdminModuleView(props: ModuleViewProps) {
   else if (section === "admins") content = <AdminsView payload={payload} onMutation={onMutation} busy={busy} onRetry={onRetry} />;
   else if (section === "reports") content = <ReportsView payload={payload} onMutation={onMutation} busy={busy} onRetry={onRetry} />;
   else if (section === "users") content = <UsersView payload={payload} onMutation={onMutation} busy={busy} onRetry={onRetry} />;
-  else if (section === "agencies") content = <CapabilityState payload={{ ...payload, status: "unavailable", capability: "unsupported", code: "agency_schema_not_available", message: DESCRIPTIONS.agencies }} onRetry={onRetry} />;
+  else if (section === "agencies") content = <AgencyManagementView payload={payload} filters={filters} loading={loading} busy={busy} onFiltersChange={updateFilters} onApplyFilters={onApplyFilters} onMutation={onMutation} onRetry={onRetry} />;
   else {
     const columns: Column[] = section === "collaborations" ? [{ key: "campaign_title", label: "Campaign" }, { key: "creator_name", label: "Creator" }, { key: "status", label: "Status", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "quote_amount", label: "Proposed quote" }, { key: "proposed_timeline", label: "Proposed timeline" }] : section === "brands" ? [{ key: "name", label: "Brand" }, { key: "owner_email", label: "Owner" }, { key: "status", label: "Status", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "created_at", label: "Created" }] : section === "notifications" ? [{ key: "campaign_title", label: "Campaign" }, { key: "kind", label: "Kind" }, { key: "application_status", label: "Application status" }, { key: "created_at", label: "Created" }, { key: "read_at", label: "Read" }] : [{ key: "name", label: "Name" }, { key: "status", label: "Status" }, { key: "created_at", label: "Created" }];
     content = <><Feedback error={error} /><SectionCard title={`${TITLES[section]} records`} description={`${filtered.length} of ${rows.length} returned records`}><FilterToolbar rows={rows} filters={filters} onChange={updateFilters} statuses={statuses} searchLabel={section} />{section === "notifications" && <p className={styles.queueLimitNote}>Delivery retry is unavailable: no delivery worker or delivery log is connected. History is still real and read-only.</p>}{section === "collaborations" && <p className={styles.queueLimitNote}>Quotes and timelines are application proposals, not confirmed deals. Deliverables, deadlines outside the proposal, notes beyond the stored decision note, and payments are not invented.</p>}<GenericTable rows={filtered} columns={columns} onView={(row) => setSelected(row)} viewLabel="View" /></SectionCard><DetailDrawer open={selected !== null} title={selected ? textValue(selected, "name") || textValue(selected, "campaign_title") || textValue(selected, "id") : "Record details"} eyebrow={TITLES[section]} onClose={() => setSelected(null)} footer={<button type="button" className={styles.buttonSecondary} onClick={() => setSelected(null)}>Close</button>}>{selected && <DetailFields row={selected} section={section} />}</DetailDrawer></>;

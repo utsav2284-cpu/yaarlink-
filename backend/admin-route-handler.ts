@@ -11,6 +11,7 @@ import {
   integerParam,
   readAdminJson,
   requireAdminPermission,
+  requireAdminSession,
   stringParam,
   textParam,
   uuidParam,
@@ -38,6 +39,14 @@ import {
   setAdminRole,
 } from "./admin-supabase-service";
 import {
+  getAgencyDirectory,
+  getAgencyDetails,
+  mutateAgency,
+  mutateAgencyRelationship,
+  registerAgencyDocument,
+  type AgencyDirectoryInput,
+} from "./admin-agency-service";
+import {
   isAdminRouteModuleId,
   type AdminModuleId,
   type AdminRouteModuleId,
@@ -50,7 +59,7 @@ const PERMISSIONS: Record<AdminRouteModuleId, string> = {
   campaigns: "campaigns.review",
   collaborations: "campaigns.read",
   brands: "brands.read",
-  agencies: "crm.read",
+  agencies: "agencies.read",
   users: "users.read",
   reports: "moderation.read",
   analytics: "analytics.read",
@@ -98,6 +107,7 @@ const APP_SCHEMA_UNAVAILABLE_MESSAGE = "The application database schema is not c
 
 export type AdminRouteDependencies = {
   requireAdminPermission: typeof requireAdminPermission;
+  requireAdminSession: typeof requireAdminSession;
   decideReport: typeof decideReport;
   getAnalytics: typeof getAnalytics;
   getSettings: typeof getSettings;
@@ -115,12 +125,20 @@ export type AdminRouteDependencies = {
   getSecurityOverview: typeof getSecurityOverview;
   searchSupabaseAudit: typeof searchSupabaseAudit;
   setAdminRole: typeof setAdminRole;
+  // Optional so existing module-specific test doubles and integrations remain
+  // source-compatible. The production default composition always supplies them.
+  getAgencyDirectory?: typeof getAgencyDirectory;
+  getAgencyDetails?: typeof getAgencyDetails;
+  mutateAgency?: typeof mutateAgency;
+  mutateAgencyRelationship?: typeof mutateAgencyRelationship;
+  registerAgencyDocument?: typeof registerAgencyDocument;
   checkDatabaseHealth: typeof checkDatabaseHealth;
   assertAdminDatabaseTarget: typeof assertAdminDatabaseTarget;
 };
 
-const defaultDependencies: AdminRouteDependencies = {
+const defaultDependencies: Required<AdminRouteDependencies> = {
   requireAdminPermission,
+  requireAdminSession,
   decideReport,
   getAnalytics,
   getSettings,
@@ -138,6 +156,11 @@ const defaultDependencies: AdminRouteDependencies = {
   getSecurityOverview,
   searchSupabaseAudit,
   setAdminRole,
+  getAgencyDirectory,
+  getAgencyDetails,
+  mutateAgency,
+  mutateAgencyRelationship,
+  registerAgencyDocument,
   checkDatabaseHealth,
   assertAdminDatabaseTarget,
 };
@@ -148,6 +171,7 @@ async function authorizeGetRequest(
   deps: AdminRouteDependencies,
 ): Promise<AdminContext> {
   const options = routeModule === "health" ? { probeOnly: true } : undefined;
+  if (routeModule === "agencies") return deps.requireAdminSession(request);
   if (routeModule !== "admins") {
     return deps.requireAdminPermission(request, PERMISSIONS[routeModule], options);
   }
@@ -412,6 +436,51 @@ async function overviewResult(context: AdminContext, url: URL, deps: AdminRouteD
   };
 }
 
+function optionalAgencyDateRange(url: URL): { from: string | null; to: string | null } {
+  const from = dateParam(url.searchParams.get("from"), "from");
+  const to = dateParam(url.searchParams.get("to"), "to");
+  if (from && to && (to.getTime() < from.getTime() || to.getTime() - from.getTime() > 366 * 86_400_000)) {
+    throw new AdminApiError(400, "invalid_date_range", "Choose an agency date range of 366 days or fewer.");
+  }
+  return {
+    from: from?.toISOString() ?? null,
+    // The directory uses an exclusive upper bound, like the existing audit API.
+    to: to ? new Date(to.getTime() + 86_400_000).toISOString() : null,
+  };
+}
+
+function agencyPayload(body: Record<string, unknown>): Record<string, unknown> {
+  if (body.payload !== undefined) {
+    if (!body.payload || typeof body.payload !== "object" || Array.isArray(body.payload)) {
+      throw new AdminApiError(400, "invalid_agency_payload", "The agency payload must be a JSON object.");
+    }
+    return body.payload as Record<string, unknown>;
+  }
+  // Flat payloads are accepted for API clients, while action/routing keys are
+  // never forwarded into the database payload.
+  return Object.fromEntries(Object.entries(body).filter(([key]) => !["action", "kind", "operation"].includes(key)));
+}
+
+function agencyMutationMessage(action: string): string {
+  const messages: Record<string, string> = {
+    create: "Agency created with its real owner. No platform-admin role was granted.",
+    update: "Agency profile updated and audited.",
+    review: "Agency verification decision saved and audited.",
+    suspend: "Agency suspended and audited.",
+    reactivate: "Agency reactivated and its prior verification state restored.",
+    delete: "Agency soft-deleted; business and audit history were preserved.",
+    flag: "Agency moderation event recorded and audited.",
+    invite: "Agency invitation created. No raw invitation token was returned.",
+    resend_invitation: "Invitation expiry refreshed. Email delivery is not claimed unless a mail worker confirms it.",
+    revoke_invitation: "Agency invitation revoked and audited.",
+    change_member_role: "Agency member role changed and audited.",
+    remove_member: "Agency member removed and audited.",
+    transfer_ownership: "Agency ownership transferred atomically; platform roles were not changed.",
+    update_settings: "Non-secret agency settings saved and audited.",
+  };
+  return messages[action] ?? "Agency operation completed and audited.";
+}
+
 async function getModule(context: AdminContext, module: AdminModuleId, url: URL, deps: AdminRouteDependencies = defaultDependencies): Promise<Response | Record<string, unknown>> {
   switch (module) {
     case "overview": return overviewResult(context, url, deps);
@@ -423,10 +492,58 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "collaborations":
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
     case "brands": return payload(module, await deps.listBrands());
-    case "agencies": return {
-      ...adminUnavailable(module, "Agency management requires a dedicated agency schema. CRM contacts have not been relabelled as agencies.", "agency_schema_not_available"),
-      capability: "unsupported" as const,
-    };
+    case "agencies": {
+      if (context.production) {
+        throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency data was returned.");
+      }
+      const agencyId = url.searchParams.get("agencyId");
+      if (agencyId) {
+        const details = await (deps.getAgencyDetails ?? defaultDependencies.getAgencyDetails)(context, uuidParam(agencyId, "agency ID"));
+        const agency = details.agency;
+        return {
+          module,
+          status: "ready" as const,
+          capability: "connected" as const,
+          rows: agency && typeof agency === "object" && !Array.isArray(agency) ? [agency as Record<string, unknown>] : [],
+          data: details,
+        };
+      }
+      const range = optionalAgencyDateRange(url);
+      const input: AgencyDirectoryInput = {
+        q: stringParam(url.searchParams.get("q"), "").slice(0, 120),
+        status: stringParam(url.searchParams.get("status"), "").slice(0, 30),
+        verification: stringParam(url.searchParams.get("verification"), "").slice(0, 30),
+        sort: stringParam(url.searchParams.get("sort"), "created_desc").slice(0, 40),
+        from: range.from,
+        to: range.to,
+        limit: integerParam(url.searchParams.get("limit"), 20, 1, 50),
+        offset: integerParam(url.searchParams.get("offset"), 0, 0, 100000),
+      };
+      const result = await (deps.getAgencyDirectory ?? defaultDependencies.getAgencyDirectory)(context, input);
+      const rows = Array.isArray(result.rows) ? result.rows as Record<string, unknown>[] : [];
+      const total = Number(result.total);
+      const pageSize = Number(result.page_size);
+      const totalPages = Number(result.total_pages);
+      return {
+        module,
+        status: rows.length ? "ready" as const : "empty" as const,
+        capability: "connected" as const,
+        rows,
+        data: result,
+        pagination: {
+          page: Math.floor(input.offset / input.limit) + 1,
+          pageSize: input.limit,
+          total: Number.isSafeInteger(total) && total >= 0 ? total : rows.length,
+          totalPages: Number.isSafeInteger(totalPages) && totalPages > 0 ? totalPages : 1,
+        },
+        filters: { statuses: ["active", "suspended", "deleted"] },
+        summary: Object.entries(result.metrics ?? {}).map(([label, value]) => ({
+          label: label.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase()),
+          value: typeof value === "number" ? value : null,
+          detail: "Calculated from agency records",
+        })),
+      };
+    }
     case "users": return payload(module, await deps.listUsers(), { data: { session_revocation_supported: true, account_suspension_supported: false } });
     case "reports": {
       const result = await deps.listReports();
@@ -492,6 +609,27 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
 
 async function mutateModule(context: AdminContext, module: AdminRouteModuleId, body: Record<string, unknown>, deps: AdminRouteDependencies = defaultDependencies): Promise<Record<string, unknown>> {
   const action = textParam(body.action, "action", 60, true);
+  if (module === "agencies") {
+    if (context.production) {
+      throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency write was attempted.");
+    }
+    const payload = agencyPayload(body);
+    if (action === "relationship") {
+      const kind = textParam(body.kind, "kind", 20, true);
+      if (kind !== "brand" && kind !== "creator" && kind !== "campaign") {
+        throw new AdminApiError(400, "invalid_kind", "Choose brand, creator or campaign relationship.");
+      }
+      const operation = textParam(body.operation, "operation", 40, true);
+      const result = await (deps.mutateAgencyRelationship ?? defaultDependencies.mutateAgencyRelationship)(context, { kind, operation, payload });
+      return { ok: true, message: "Agency relationship saved and audited.", ...result };
+    }
+    if (action === "register_document") {
+      const result = await (deps.registerAgencyDocument ?? defaultDependencies.registerAgencyDocument)(context, payload);
+      return { ok: true, message: "Private document metadata registered. The object remains private.", ...result };
+    }
+    const result = await (deps.mutateAgency ?? defaultDependencies.mutateAgency)(context, { action, payload });
+    return { ok: true, message: agencyMutationMessage(action), ...result };
+  }
   if (module === "review") {
     const kind = textParam(body.kind, "kind", 20, true);
     if (kind !== "creator" && kind !== "campaign") throw new AdminApiError(400, "invalid_kind", "Choose creator or campaign review.");
@@ -553,8 +691,8 @@ export async function handleAdminRequest(request: Request, moduleValue: string, 
     if (request.method !== "POST" && request.method !== "PUT" && request.method !== "PATCH" && request.method !== "DELETE") {
       throw new AdminApiError(405, "method_not_allowed", "This admin operation does not support that method.");
     }
-    // Parse once to select the operation-specific permission, then pass the
-    // same validated context to the allowlisted mutation.
+    // Parse once to select the existing module permission. Agency routes use
+    // a secure-session check here; their RPCs separately authorize each tenant.
     const body = await readAdminJson(request);
     let permission = PERMISSIONS[routeModule];
     if (routeModule === "review") {
@@ -570,7 +708,9 @@ export async function handleAdminRequest(request: Request, moduleValue: string, 
     // rejected after the ordinary read authorization, never escalated to a
     // registry/session write.
     else if (routeModule === "security") permission = "security.read";
-    const context = await deps.requireAdminPermission(request, permission);
+    const context = routeModule === "agencies"
+      ? await deps.requireAdminSession(request)
+      : await deps.requireAdminPermission(request, permission);
     const result = await mutateModule(context, routeModule, body, deps);
     return adminJson(result);
   } catch (error) {
