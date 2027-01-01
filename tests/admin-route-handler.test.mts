@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAdminRequest } from '../backend/admin-route-handler.ts';
-import { AdminApiError, readAdminJson } from '../backend/admin-api.ts';
+import { AdminApiError, assertAdminPermissionRpcResult, readAdminJson } from '../backend/admin-api.ts';
 import { AdminTargetError, assertAdminDatabaseTarget } from '../backend/admin-database-target.ts';
 
 const identity = {
@@ -72,6 +72,26 @@ const modulePermissions = {
   reports: 'moderation.read', analytics: 'analytics.read', admins: 'admins.read', security: 'security.read',
   audit: 'audit.read', notifications: 'notifications.manage', settings: 'site_config.read', health: 'dashboard.view',
 };
+
+test('permission false is a 403, while authorization RPC failures are backend-unavailable errors', () => {
+  assert.throws(
+    () => assertAdminPermissionRpcResult({ data: false, error: null }),
+    (error: unknown) => error instanceof AdminApiError && error.status === 403 && error.code === 'admin_permission_denied',
+  );
+  assert.doesNotThrow(() => assertAdminPermissionRpcResult({ data: true, error: null }));
+  assert.throws(
+    () => assertAdminPermissionRpcResult({ data: null, error: { code: 'PGRST202', message: 'function not found' } }),
+    (error: unknown) => error instanceof AdminApiError && error.status === 503 && error.code === 'admin_rpc_not_connected',
+  );
+  assert.throws(
+    () => assertAdminPermissionRpcResult({ data: null, error: { code: 'ECONNRESET', message: 'socket hang up' } }),
+    (error: unknown) => error instanceof AdminApiError && error.status === 503 && error.code === 'admin_authorization_backend_failed',
+  );
+  assert.throws(
+    () => assertAdminPermissionRpcResult({ data: null, error: null }),
+    (error: unknown) => error instanceof AdminApiError && error.status === 502 && error.code === 'admin_permission_response_invalid',
+  );
+});
 
 test('conflicting browser and server targets fail before opening a database pool', () => {
   assert.throws(() => assertAdminDatabaseTarget({
