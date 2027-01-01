@@ -28,12 +28,12 @@ export default function AdminDiagnostics() {
       const anonymousRead = await anon.from("preview_creators").select("id", { count: "exact", head: true });
       add("Anonymous queue read", anonymousRead.error ? `Denied or unavailable (${anonymousRead.error.code || 'unknown'})` : "Unexpected access — investigate");
       const db = adminSupabase();
-      const queue = await db.from("preview_creators").select("id", { count: "exact", head: true });
+      const queue = await db.schema("preview").from("preview_creators").select("id", { count: "exact", head: true });
       add("Current-session creator queue", queue.error ? `Denied or unavailable (${queue.error.code || 'unknown'})` : `HTTP request succeeded; visible rows: ${queue.count ?? 'unknown'} (zero rows alone is not proof of denial)`);
-      const campaign = await db.from("preview_campaigns").select("id", { count: "exact", head: true });
+      const campaign = await db.schema("preview").from("preview_campaigns").select("id", { count: "exact", head: true });
       add("Current-session campaign queue", campaign.error ? `Denied or unavailable (${campaign.error.code || 'unknown'})` : `HTTP request succeeded; visible rows: ${campaign.count ?? 'unknown'}`);
       // Contradictory ID filters mean this PATCH cannot modify any actual row.
-      const patch = await db.from("preview_creators").update({ status: "pending_review" }).eq("id", "00000000-0000-0000-0000-000000000000").eq("id", "00000000-0000-0000-0000-000000000001");
+      const patch = await db.schema("preview").from("preview_creators").update({ status: "pending_review" }).eq("id", "00000000-0000-0000-0000-000000000000").eq("id", "00000000-0000-0000-0000-000000000001");
       add("Direct queue write", patch.error ? `Denied or unavailable (${patch.error.code || 'unknown'})` : "Unexpected write permission — investigate");
       // This is a read-only helper, not the owner-claim RPC.
       const privateRpc = await db.schema("admin").rpc("session_is_current");
@@ -48,10 +48,10 @@ export default function AdminDiagnostics() {
   }
   return <main style={{ padding: 24, fontFamily: "system-ui,sans-serif", maxWidth: 720 }}>
     <h1>Preview security diagnostics</h1>
-    <p>Use only a synthetic Preview account. This checks API responses without exposing tokens or reading record contents. A denial may also mean configuration or network failure; inspect the browser network panel. It does not revoke sessions or exercise review actions.</p>
+    <p>Use only an authorized disposable Preview account. This checks API responses without exposing tokens or reading record contents. A denial may also mean configuration or network failure; inspect the browser network panel. Synthetic preview rows are not marketplace data and are never a fallback. This page does not revoke sessions or exercise review actions.</p>
     <button disabled={busy} onClick={run}>{busy ? "Checking…" : "Run non-mutating checks"}</button>
     <ul>{results.map(r => <li key={r.name}><strong>{r.name}:</strong> {r.detail}</li>)}</ul>
-    <p>Separately test approved review actions and revocation on disposable synthetic records. Never share credentials or tokens in chat.</p>
+    <p>Protected review and session operations require a separate authorized AAL2 test session; do not use synthetic preview records as marketplace fixtures. Never share credentials or tokens in chat.</p>
     <a href="/admin">Back to Control Center</a>
   </main>;
 }

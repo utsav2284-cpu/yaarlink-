@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
+  ADMIN_CAPABILITY_ERROR_CODES,
   ADMIN_SECTIONS,
   QUEUE_ROW_LIMIT,
   decisionValidationError,
@@ -30,6 +31,13 @@ test('real admin navigation contains the fifteen explicit modules without aliase
   ]);
   assert.equal(new Set(ADMIN_SECTIONS).size, 15);
   assert.equal(QUEUE_ROW_LIMIT, 200);
+});
+
+test('permission and configuration errors have explicit capability states', () => {
+  for (const code of ['admin_permission_denied', 'aal2_required', 'admin_environment_mismatch', 'admin_rpc_not_connected']) {
+    assert.equal(ADMIN_CAPABILITY_ERROR_CODES.has(code), true, code);
+  }
+  assert.equal(ADMIN_CAPABILITY_ERROR_CODES.has('synthetic_error'), false);
 });
 
 test('queue filters use returned status and search values without adding records', () => {

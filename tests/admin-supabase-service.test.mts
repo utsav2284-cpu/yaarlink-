@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   getAdminDirectory,
+  getMarketplaceQueue,
   getSecurityOverview,
-  revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
 } from "../backend/admin-supabase-service.ts";
@@ -39,11 +39,22 @@ async function expectAdminError(promise: Promise<unknown>, status: number, code:
 test("Preview service methods call the schema-qualified RPCs with the route arguments", async () => {
   const directoryResult = { data: { profiles: [], roles: [], assignments: [], invitations: [] }, error: null };
   const directory = previewContext(directoryResult);
-  assert.deepEqual(await getAdminDirectory(directory.context), directoryResult.data);
+  assert.deepEqual(await getAdminDirectory(directory.context), { ...directoryResult.data, capability_metadata_complete: false });
   assert.deepEqual(directory.calls[0]?.slice(0, 3), ["rpc", "admin", "admin_directory"]);
 
-  const security = previewContext({ data: { sessions: [] }, error: null });
-  assert.deepEqual(await getSecurityOverview(security.context), { sessions: [] });
+  const securityData = {
+    profile: { status: "active", display_name: "Synthetic Admin", access_token: "must-not-leak" },
+    mfa: { has_verified_totp: false, totp_factor_count: 1, totp_verified_factor_count: 0, secret: "must-not-leak" },
+    authentication: { aal: "aal2", session_registered: true, active_admin: true, verified_totp: false, refresh_token: "must-not-leak" },
+    sessions: [], events: [], alerts: [], session_revocation_supported: true,
+  };
+  const security = previewContext({ data: securityData, error: null });
+  assert.deepEqual(await getSecurityOverview(security.context), {
+    profile: { status: "active", display_name: "Synthetic Admin" },
+    mfa: { has_verified_totp: false, totp_factor_count: 1, totp_verified_factor_count: 0 },
+    authentication: { aal: "aal2", session_registered: true, active_admin: true, verified_totp: false },
+    sessions: [], events: [], alerts: [], read_only: true, session_revocation_supported: false,
+  });
   assert.deepEqual(security.calls[0]?.slice(0, 3), ["rpc", "admin", "admin_security_overview"]);
 
   const audit = previewContext({ data: { rows: [], total: 0 }, error: null });
@@ -58,12 +69,6 @@ test("Preview service methods call the schema-qualified RPCs with the route argu
   assert.deepEqual(role.calls[0], ["rpc", "admin", "admin_set_role", {
     p_user_id: "11111111-1111-4111-8111-111111111111", p_role_key: "admin", p_action: "grant", p_reason: null,
   }]);
-
-  const session = previewContext({ data: null, error: null });
-  await revokeAdminSession(session.context, "22222222-2222-4222-8222-222222222222", "synthetic");
-  assert.deepEqual(session.calls[0], ["rpc", "admin", "admin_revoke_session", {
-    p_session_id: "22222222-2222-4222-8222-222222222222", p_reason: "synthetic",
-  }]);
 });
 
 test("missing Preview RPCs become explicit capability-specific unavailable errors", async () => {
@@ -73,7 +78,6 @@ test("missing Preview RPCs become explicit capability-specific unavailable error
     { code: "security_backend_not_connected", run: (context: AdminContext) => getSecurityOverview(context) },
     { code: "audit_rpc_not_connected", run: (context: AdminContext) => searchSupabaseAudit(context, { query: "", action: "", from: null, to: null, limit: 50, offset: 0 }) },
     { code: "role_writes_not_connected", run: (context: AdminContext) => setAdminRole(context, { userId: "11111111-1111-4111-8111-111111111111", role: "admin", action: "grant", reason: "" }) },
-    { code: "session_revocation_not_connected", run: (context: AdminContext) => revokeAdminSession(context, "22222222-2222-4222-8222-222222222222", "") },
   ];
   for (const item of cases) {
     const { context } = previewContext({ error: missing });
@@ -95,6 +99,11 @@ test("authorization and unexpected RPC failures do not get mislabeled as missing
   });
 });
 
+test("invalid Security responses fail explicitly instead of becoming empty success data", async () => {
+  const { context } = previewContext({ data: { sessions: [] }, error: null });
+  await expectAdminError(getSecurityOverview(context), 502, "security_overview_failed");
+});
+
 test("Production-only unsupported operations fail closed without calling a Preview RPC", async () => {
   let rpcCalls = 0;
   const context = {
@@ -104,6 +113,35 @@ test("Production-only unsupported operations fail closed without calling a Previ
   await expectAdminError(getSecurityOverview(context), 503, "security_backend_not_connected");
   await expectAdminError(searchSupabaseAudit(context, { query: "", action: "", from: null, to: null, limit: 50, offset: 0 }), 503, "audit_rpc_not_connected");
   await expectAdminError(setAdminRole(context, { userId: "11111111-1111-4111-8111-111111111111", role: "admin", action: "grant", reason: "" }), 503, "role_writes_not_connected");
-  await expectAdminError(revokeAdminSession(context, "22222222-2222-4222-8222-222222222222", ""), 503, "session_revocation_not_connected");
   assert.equal(rpcCalls, 0);
+});
+
+test("Preview queue responses are allowlisted and malformed success is not an empty queue", async () => {
+  const { context, calls } = previewContext({ data: [{ id: "creator-1", display_name: "Real Creator", status: "pending", access_token: "must-not-leak" }], error: null });
+  assert.deepEqual(await getMarketplaceQueue(context, "creator"), [{ id: "creator-1", display_name: "Real Creator", status: "pending" }]);
+  assert.deepEqual(calls[0]?.slice(0, 3), ["rpc", "admin", "marketplace_review_queue"]);
+
+  const malformed = previewContext({ data: { rows: [] }, error: null });
+  await expectAdminError(getMarketplaceQueue(malformed.context, "creator"), 502, "marketplace_queue_failed");
+});
+
+test("schema exposure failures and malformed audit responses remain explicit errors", async () => {
+  const exposure = previewContext({ error: { code: "PGRST106", message: "The schema must be one of the following: public" } });
+  await expectAdminError(getAdminDirectory(exposure.context), 503, "admin_rpc_not_connected");
+
+  const malformedAudit = previewContext({ data: {}, error: null });
+  await expectAdminError(searchSupabaseAudit(malformedAudit.context, { query: "", action: "", from: null, to: null, limit: 50, offset: 0 }), 502, "audit_search_failed");
+});
+
+test("directory capability flags distinguish authorized empty sections from denied sections", async () => {
+  const { context } = previewContext({ data: {
+    profiles: [], roles: [], assignments: [], invitations: [],
+    profiles_supported: true, roles_supported: false, assignments_supported: false,
+    invitations_supported: false, role_writes_supported: false,
+  }, error: null });
+  const result = await getAdminDirectory(context);
+  assert.equal(result.profiles_supported, true);
+  assert.equal(result.roles_supported, false);
+  assert.equal(result.assignments_supported, false);
+  assert.deepEqual(result.profiles, []);
 });

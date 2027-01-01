@@ -1,4 +1,5 @@
 import { checkDatabaseHealth } from "./db/health";
+import { classifyAdminRestProbe } from "./admin-rest-health";
 import { assertAdminDatabaseTarget, AdminTargetError } from "./admin-database-target";
 import {
   AdminApiError,
@@ -33,7 +34,6 @@ import {
   getAdminDirectory,
   getMarketplaceQueue,
   getSecurityOverview,
-  revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
 } from "./admin-supabase-service";
@@ -66,12 +66,18 @@ const UNAVAILABLE_CODES = new Set([
   "database_not_configured",
   "database_target_not_allowed",
   "database_schema_not_connected",
+  "admin_environment_mismatch",
+  "admin_auth_not_configured",
+  "admin_authorization_backend_failed",
   "marketplace_not_connected",
   "security_backend_not_connected",
   "audit_rpc_not_connected",
   "admin_rpc_not_connected",
+  "admin_directory_capability_unknown",
+  "admin_schema_not_exposed",
+  "admin_backend_unavailable",
   "role_writes_not_connected",
-  "session_revocation_not_connected",
+  "session_revocation_not_supported",
   "agency_schema_not_available",
   "notification_retry_not_supported",
 ]);
@@ -107,7 +113,6 @@ export type AdminRouteDependencies = {
   getAdminDirectory: typeof getAdminDirectory;
   getMarketplaceQueue: typeof getMarketplaceQueue;
   getSecurityOverview: typeof getSecurityOverview;
-  revokeAdminSession: typeof revokeAdminSession;
   searchSupabaseAudit: typeof searchSupabaseAudit;
   setAdminRole: typeof setAdminRole;
   checkDatabaseHealth: typeof checkDatabaseHealth;
@@ -131,12 +136,32 @@ const defaultDependencies: AdminRouteDependencies = {
   getAdminDirectory,
   getMarketplaceQueue,
   getSecurityOverview,
-  revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
   checkDatabaseHealth,
   assertAdminDatabaseTarget,
 };
+
+async function authorizeGetRequest(
+  request: Request,
+  routeModule: AdminRouteModuleId,
+  deps: AdminRouteDependencies,
+): Promise<AdminContext> {
+  const options = routeModule === "health" ? { probeOnly: true } : undefined;
+  if (routeModule !== "admins") {
+    return deps.requireAdminPermission(request, PERMISSIONS[routeModule], options);
+  }
+
+  // The Preview directory RPC itself allows either permission. Only retry
+  // after a completed authorization denial; schema, transport, JWT, and
+  // malformed-response failures must remain visible to the caller.
+  try {
+    return await deps.requireAdminPermission(request, "admins.read", options);
+  } catch (error) {
+    if (!(error instanceof AdminApiError) || error.code !== "admin_permission_denied") throw error;
+    return deps.requireAdminPermission(request, "roles.read", options);
+  }
+}
 
 function payload(module: AdminModuleId, rows: Record<string, unknown>[], extra: Record<string, unknown> = {}) {
   return {
@@ -241,24 +266,85 @@ async function auditResult(context: AdminContext, url: URL, exportCsv = false, d
   };
 }
 
+function unavailableDatabase(error: unknown): Record<string, unknown> {
+  const code = error instanceof AdminTargetError ? error.code : "";
+  return {
+    ok: false,
+    status: "degraded",
+    checks: { database: "fail", schema: "unknown" },
+    missingSchemaItems: null,
+    error: code === "database_not_configured"
+      ? "The application database is not configured for this environment."
+      : "The application database health probe could not be completed.",
+  };
+}
+
 async function healthResult(context: AdminContext, deps: AdminRouteDependencies = defaultDependencies): Promise<Record<string, unknown>> {
-  // Do not let the health probe create or reuse an app pool for an unapproved
-  // database target, even though the probe itself is read-only.
-  deps.assertAdminDatabaseTarget();
-  const database = await deps.checkDatabaseHealth();
+  if (context.production) {
+    // Preserve the existing Production health contract: its public bootstrap
+    // probe is intentionally different from the Preview admin RPC probe.
+    deps.assertAdminDatabaseTarget();
+    const database = await deps.checkDatabaseHealth();
+    const [auth, rest] = await Promise.all([
+      context.client.auth.getUser(context.token),
+      context.client.schema("public").rpc("first_admin_setup_available"),
+    ]);
+    const authOk = !auth.error && Boolean(auth.data.user);
+    const restOk = !rest.error;
+    const ok = database.ok && authOk && restOk;
+    return {
+      ok,
+      checkedAt: new Date().toISOString(),
+      database,
+      auth: { ok: authOk, checkedAt: new Date().toISOString(), error: authOk ? null : "Supabase Auth could not verify the admin session." },
+      rest: { ok: restOk, checkedAt: new Date().toISOString(), error: restOk ? null : "The Supabase REST schema probe failed." },
+    };
+  }
+
+  // Preview health must not open an app pool for a wrong or ambiguous target.
+  // A missing database URL is reported separately, but the pinned Supabase RPC
+  // is still probed so schema/availability/authorization are not hidden.
+  let database: Record<string, unknown> = unavailableDatabase(undefined);
+  let databaseTargetFailed = false;
+  try {
+    deps.assertAdminDatabaseTarget();
+  } catch (error) {
+    const code = error instanceof AdminTargetError ? error.code : error instanceof AdminApiError ? error.code : "";
+    if (code === "database_target_not_allowed" || code === "admin_environment_mismatch") throw error;
+    databaseTargetFailed = true;
+    database = unavailableDatabase(error);
+  }
+  if (!databaseTargetFailed) {
+    try {
+      database = await deps.checkDatabaseHealth({ scope: "preview" }) as unknown as Record<string, unknown>;
+    } catch (error) {
+      database = unavailableDatabase(error);
+    }
+  }
+
+  // Convert both synchronous and asynchronous client failures into probe
+  // results. No raw PostgREST or database error text is exposed to the UI.
   const [auth, rest] = await Promise.all([
-    context.client.auth.getUser(context.token),
-    context.client.schema("public").rpc("first_admin_setup_available"),
+    Promise.resolve()
+      .then(() => context.client.auth.getUser(context.token))
+      .catch((error: unknown) => ({ data: { user: null }, error })),
+    Promise.resolve()
+      .then(() => context.client.schema("admin").rpc("has_permission", { p_key: "dashboard.view" }))
+      .catch((error: unknown) => ({ data: null, error })),
   ]);
   const authOk = !auth.error && Boolean(auth.data.user);
-  const restOk = !rest.error;
-  const ok = database.ok && authOk && restOk;
+  const restHealth = classifyAdminRestProbe(rest);
+  // A probe-only context records that the initial permission check could not
+  // be completed. Even a later successful probe cannot promote it to healthy.
+  const authorizationOk = context.authorizationProbe ? context.authorizationProbe.ok : true;
+  const ok = database.ok === true && authOk && restHealth.ok && authorizationOk;
   return {
     ok,
     checkedAt: new Date().toISOString(),
     database,
     auth: { ok: authOk, checkedAt: new Date().toISOString(), error: authOk ? null : "Supabase Auth could not verify the admin session." },
-    rest: { ok: restOk, checkedAt: new Date().toISOString(), error: restOk ? null : "The Supabase REST schema probe failed." },
+    rest: { ...restHealth, checkedAt: new Date().toISOString() },
+    authorization: context.authorizationProbe ?? null,
   };
 }
 
@@ -337,7 +423,10 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "collaborations":
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
     case "brands": return payload(module, await deps.listBrands());
-    case "agencies": return adminUnavailable(module, "Agency management requires a dedicated agency schema. CRM contacts have not been relabelled as agencies.", "agency_schema_not_available");
+    case "agencies": return {
+      ...adminUnavailable(module, "Agency management requires a dedicated agency schema. CRM contacts have not been relabelled as agencies.", "agency_schema_not_available"),
+      capability: "unsupported" as const,
+    };
     case "users": return payload(module, await deps.listUsers(), { data: { session_revocation_supported: true, account_suspension_supported: false } });
     case "reports": {
       const result = await deps.listReports();
@@ -359,12 +448,33 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "admins": {
       const result = await deps.getAdminDirectory(context);
       const profiles = Array.isArray(result.profiles) ? result.profiles as Record<string, unknown>[] : [];
-      return payload(module, profiles, { status: profiles.length ? "ready" : "empty", data: result });
+      const roles = Array.isArray(result.roles) ? result.roles : [];
+      const assignments = Array.isArray(result.assignments) ? result.assignments : [];
+      const invitations = Array.isArray(result.invitations) ? result.invitations : [];
+      const hasDirectoryRecords = profiles.length + roles.length + assignments.length + invitations.length > 0;
+      const capabilityFlags = [result.profiles_supported, result.roles_supported, result.assignments_supported, result.invitations_supported, result.role_writes_supported];
+      const metadataIncomplete = result.capability_metadata_complete === false || capabilityFlags.some((flag) => typeof flag !== "boolean");
+      const partiallyAuthorized = capabilityFlags.some((flag) => flag === false);
+      const status = hasDirectoryRecords ? "ready" : metadataIncomplete ? "unavailable" : "empty";
+      return payload(module, profiles, {
+        status,
+        capability: status === "unavailable" ? "unavailable" : partiallyAuthorized || metadataIncomplete ? "partial" : "connected",
+        ...(status === "unavailable" ? {
+          code: "admin_directory_capability_unknown",
+          message: "The directory response did not include enough capability metadata to distinguish an empty section from an unavailable one.",
+        } : {}),
+        data: result,
+      });
     }
     case "security": {
       const result = await deps.getSecurityOverview(context);
       const sessions = Array.isArray(result.sessions) ? result.sessions as Record<string, unknown>[] : [];
-      return payload(module, sessions, { status: sessions.length ? "ready" : "empty", data: result });
+      const events = Array.isArray(result.events) ? result.events : [];
+      const alerts = Array.isArray(result.alerts) ? result.alerts : [];
+      return payload(module, sessions, {
+        status: sessions.length + events.length + alerts.length > 0 ? "ready" : "empty",
+        data: { ...result, read_only: true, session_revocation_supported: false },
+      });
     }
     case "audit": return auditResult(context, url, false, deps);
     case "notifications":
@@ -418,11 +528,8 @@ async function mutateModule(context: AdminContext, module: AdminRouteModuleId, b
     await deps.setAdminRole(context, { userId, role, action: roleAction, reason });
     return { ok: true, message: "Role assignment changed and audited." };
   }
-  if (module === "security" && action === "revoke_session") {
-    const sessionId = uuidParam(body.sessionId, "session ID");
-    const reason = textParam(body.reason, "reason", 500);
-    await deps.revokeAdminSession(context, sessionId, reason);
-    return { ok: true, message: "Admin session revoked in the security registry and audited." };
+  if (module === "security") {
+    throw new AdminApiError(503, "session_revocation_not_supported", "Security & MFA is read-only. Session revocation and MFA enrollment are not available through this module.");
   }
   if (module === "notifications") {
     throw new AdminApiError(503, "notification_retry_not_supported", "Notification delivery retries are not supported because no delivery worker or delivery log is connected.");
@@ -435,7 +542,7 @@ export async function handleAdminRequest(request: Request, moduleValue: string, 
   const routeModule = moduleValue;
   try {
     if (request.method === "GET") {
-      const context = await deps.requireAdminPermission(request, PERMISSIONS[routeModule]);
+      const context = await authorizeGetRequest(request, routeModule, deps);
       if (routeModule === "audit" && new URL(request.url).searchParams.get("format") === "csv") {
         return await auditResult(context, new URL(request.url), true, deps) as Response;
       }
@@ -459,7 +566,10 @@ export async function handleAdminRequest(request: Request, moduleValue: string, 
     else if (routeModule === "settings") permission = "site_config.manage";
     else if (routeModule === "users") permission = "users.manage";
     else if (routeModule === "admins") permission = "roles.manage";
-    else if (routeModule === "security") permission = "security.manage";
+    // Security & MFA has no mutation permission in this module. A POST is
+    // rejected after the ordinary read authorization, never escalated to a
+    // registry/session write.
+    else if (routeModule === "security") permission = "security.read";
     const context = await deps.requireAdminPermission(request, permission);
     const result = await mutateModule(context, routeModule, body, deps);
     return adminJson(result);
