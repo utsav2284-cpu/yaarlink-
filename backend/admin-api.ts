@@ -4,6 +4,7 @@ import { requireAdminSupabaseTarget, resolveAdminDeploymentEnvironment } from "@
 import { verifyPreviewIdentity, verifyProductionIdentity } from "./admin-preview-verified-identity.mjs";
 import { isAllowedMutationOrigin } from "@/shared/csrf";
 import { logEvent } from "./observability";
+import { adminPermissionRpcTarget } from "./admin-permission-target";
 
 // Schema-qualified Preview functions need an ungenerated, dynamic client type.
 // The runtime target is still pinned by requireAdminSupabaseTarget above.
@@ -153,14 +154,21 @@ export async function requireAdminPermission(request: Request, permission: strin
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
+  const permissionTarget = adminPermissionRpcTarget(production);
   try {
-    // This pinned, security-definer predicate re-checks active admin, AAL2,
-    // current session, verified TOTP and the live role assignment on every
-    // request. It is executable by authenticated in both pinned projects.
-    const result = await client.schema("admin").rpc("has_permission", { p_key: permission });
+    // Production exposes only narrow public RPC wrappers. Preview stays on its
+    // isolated admin schema. Both predicates re-check current DB-side RBAC.
+    const result = permissionTarget.schema === "public"
+      ? await client.rpc(permissionTarget.functionName, { p_key: permission })
+      : await client.schema(permissionTarget.schema).rpc(permissionTarget.functionName, { p_key: permission });
     assertAdminPermissionRpcResult(result);
   } catch (error) {
     if (error instanceof AdminApiError) throw error;
+    logEvent("warn", "admin.permission_check_failed", {
+      component: "admin-api",
+      environment: production ? "production" : "preview",
+      errorName: error instanceof Error ? error.name : "Error",
+    });
     if (isAdminSchemaUnavailableError(error)) {
       throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
     }
