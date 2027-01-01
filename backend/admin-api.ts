@@ -86,6 +86,26 @@ function isAdminSchemaUnavailableError(error: unknown): boolean {
     || /schema must be one of|could not find the function/i.test(message);
 }
 
+/**
+ * A real authorization denial is a successful RPC response with data === false.
+ * RPC/network/schema errors are backend failures, not proof that the user lacks
+ * a role. Keep access denied in either case, but report the failure accurately.
+ */
+export function assertAdminPermissionRpcResult(result: { data: unknown; error: unknown }): void {
+  if (result.error) {
+    if (isAdminSchemaUnavailableError(result.error)) {
+      throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
+    }
+    throw new AdminApiError(503, "admin_authorization_backend_failed", "The admin authorization backend could not complete the permission check. Access remains denied.");
+  }
+  if (result.data === false) {
+    throw new AdminApiError(403, "admin_permission_denied", "Your admin role does not allow this operation.");
+  }
+  if (result.data !== true) {
+    throw new AdminApiError(502, "admin_permission_response_invalid", "The admin authorization backend returned an invalid permission response. Access remains denied.");
+  }
+}
+
 function adminCredentials(): { url: string; production: boolean; key: string } {
   const deployment = deploymentEnvironment();
   const configuredUrl = deployment === "production"
@@ -138,18 +158,13 @@ export async function requireAdminPermission(request: Request, permission: strin
     // current session, verified TOTP and the live role assignment on every
     // request. It is executable by authenticated in both pinned projects.
     const result = await client.schema("admin").rpc("has_permission", { p_key: permission });
-    if (result.error && isAdminSchemaUnavailableError(result.error)) {
-      throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
-    }
-    if (result.error || result.data !== true) {
-      throw new AdminApiError(403, "admin_permission_denied", "Your admin role does not allow this operation.");
-    }
+    assertAdminPermissionRpcResult(result);
   } catch (error) {
     if (error instanceof AdminApiError) throw error;
     if (isAdminSchemaUnavailableError(error)) {
       throw new AdminApiError(503, "admin_rpc_not_connected", "The admin authorization RPC is not connected to this environment. Access remains denied.");
     }
-    throw new AdminApiError(403, "admin_permission_denied", "Your admin session or role could not be authorized.");
+    throw new AdminApiError(503, "admin_authorization_backend_failed", "The admin authorization backend could not complete the permission check. Access remains denied.");
   }
 
   return Object.freeze({ identity, client, token, production });
