@@ -67,6 +67,7 @@ const UNAVAILABLE_CODES = new Set([
   "database_schema_not_connected",
   "admin_environment_mismatch",
   "admin_auth_not_configured",
+  "admin_authorization_backend_failed",
   "marketplace_not_connected",
   "security_backend_not_connected",
   "audit_rpc_not_connected",
