@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile('supabase/migrations/202612240001_admin_preview_module_rpc.sql', 'utf8');
 const auditRedactionMigration = await readFile('supabase/migrations/202612240002_admin_preview_audit_redaction.sql', 'utf8');
+const securityReadOnlyMigration = await readFile('supabase/migrations/202612240003_admin_preview_security_read_only.sql', 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const target = '22222222-2222-4222-8222-222222222222';
 const session = '33333333-3333-4333-8333-333333333333';
@@ -17,6 +18,7 @@ async function syntheticDatabase({ publicMarketplace = false } = {}) {
     create schema auth; create schema admin; create schema audit; create schema security; create schema preview;
     create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
     create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
+    create table auth.mfa_factors(id uuid primary key, user_id uuid, factor_type text, status text, created_at timestamptz, updated_at timestamptz, secret text, phone text, web_authn_credential jsonb);
     create table preview.preview_creators(id uuid primary key);
     create table preview.preview_campaigns(id uuid primary key);
     ${publicMarketplace ? "create table public.creators(id uuid primary key);" : ''}
@@ -40,13 +42,22 @@ async function syntheticDatabase({ publicMarketplace = false } = {}) {
     create function admin.has_permission(p_key text) returns boolean language sql stable as $$
       select p_key = current_setting('synthetic.permission', true)
     $$;
+    create function admin.is_active_admin() returns boolean language sql stable as $$
+      select exists (select 1 from admin.admin_profiles where auth_user_id = auth.uid() and status = 'active')
+    $$;
+    create function admin.session_is_current() returns boolean language sql stable as $$
+      select exists (select 1 from admin.admin_session_registry where session_id = (auth.jwt()->>'session_id')::uuid and auth_user_id = auth.uid() and revoked_at is null)
+    $$;
     grant usage on schema auth, admin, audit, security, preview to authenticated;
     grant execute on function auth.jwt(), auth.uid(), admin.has_permission(text), audit.append_audit(uuid,text,text,text,text,jsonb,jsonb,text,jsonb) to authenticated;
     insert into admin.admin_profiles values ('${actor}', 'Synthetic Owner', 'active', true, now(), now()), ('${target}', 'Synthetic Target', 'active', false, now(), now());
     insert into admin.admin_roles values ('super_admin', 'Super Admin', 'synthetic', true), ('admin', 'Admin', 'synthetic', true);
     insert into admin.admin_role_assignments(id, auth_user_id, role_key, granted_by, granted_at, is_current) values ('55555555-5555-4555-8555-555555555555', '${actor}', 'super_admin', '${actor}', now(), true);
-    insert into admin.admin_session_registry(session_id, auth_user_id, aal_at_issue, created_at) values ('${otherSession}', '${actor}', 'aal2', now());
+    insert into admin.admin_session_registry(session_id, auth_user_id, aal_at_issue, created_at) values ('${otherSession}', '${actor}', 'aal2', now()), ('${session}', '${actor}', 'aal2', now());
     insert into admin.admin_mfa_status values ('${actor}', 1, true, now(), now(), false);
+    insert into auth.mfa_factors(id, user_id, factor_type, status, created_at, updated_at, secret, phone, web_authn_credential) values
+      ('99999999-9999-4999-8999-999999999999', '${actor}', 'totp', 'verified', now(), now(), 'canary-factor-secret', '+15550000000', '{\"canary\":\"webauthn-secret\"}'),
+      ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '${actor}', 'totp', 'unverified', now(), now(), 'canary-unverified-secret', null, null);
     insert into security.security_events values ('66666666-6666-4666-8666-666666666666', now(), 'synthetic.event', 'info', '${actor}', '${actor}');
     insert into security.security_alerts values ('77777777-7777-4777-8777-777777777777', now(), 'Synthetic alert', 'info', 'open', null, null);
     insert into audit.audit_log(id, occurred_at, actor_auth_user_id, action, resource_type, resource_id, outcome, aal_at_action, request_id, reason)
@@ -65,6 +76,7 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
   try {
     await db.exec(migration);
     await db.exec(auditRedactionMigration);
+    await db.exec(securityReadOnlyMigration);
     await allow(db, 'admins.read');
     const directory = await db.query('select admin.admin_directory() as value');
     assert.equal(directory.rows[0].value.profiles.length, 2);
@@ -73,8 +85,17 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
     await allow(db, 'security.read');
     const security = await db.query('select admin.admin_security_overview() as value');
     assert.equal(security.rows[0].value.mfa.has_verified_totp, true);
-    assert.equal(security.rows[0].value.sessions.length, 1);
+    assert.equal(security.rows[0].value.mfa.totp_factor_count, 2);
+    assert.equal(security.rows[0].value.mfa.totp_verified_factor_count, 1);
+    assert.equal(security.rows[0].value.authentication.aal, 'aal2');
+    assert.equal(security.rows[0].value.authentication.session_registered, true);
+    assert.equal(security.rows[0].value.authentication.active_admin, true);
+    assert.equal(security.rows[0].value.read_only, true);
+    assert.equal(security.rows[0].value.session_revocation_supported, false);
+    assert.equal(security.rows[0].value.sessions.length, 2);
     assert.equal(security.rows[0].value.events.length, 1);
+    assert.doesNotMatch(JSON.stringify(security.rows[0].value), /canary|secret|phone|web_authn|recovery_code|access_token|refresh_token/);
+    assert.equal((await db.query("select has_function_privilege('authenticated', 'admin.admin_revoke_session(uuid,text)', 'EXECUTE') as allowed")).rows[0].allowed, false);
 
     await allow(db, 'audit.read');
     const audit = await db.query("select admin.admin_audit_search(p_query => 'report', p_limit => 10, p_offset => 0) as value");

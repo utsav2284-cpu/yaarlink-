@@ -33,7 +33,6 @@ import {
   getAdminDirectory,
   getMarketplaceQueue,
   getSecurityOverview,
-  revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
 } from "./admin-supabase-service";
@@ -71,7 +70,7 @@ const UNAVAILABLE_CODES = new Set([
   "audit_rpc_not_connected",
   "admin_rpc_not_connected",
   "role_writes_not_connected",
-  "session_revocation_not_connected",
+  "session_revocation_not_supported",
   "agency_schema_not_available",
   "notification_retry_not_supported",
 ]);
@@ -107,7 +106,6 @@ export type AdminRouteDependencies = {
   getAdminDirectory: typeof getAdminDirectory;
   getMarketplaceQueue: typeof getMarketplaceQueue;
   getSecurityOverview: typeof getSecurityOverview;
-  revokeAdminSession: typeof revokeAdminSession;
   searchSupabaseAudit: typeof searchSupabaseAudit;
   setAdminRole: typeof setAdminRole;
   checkDatabaseHealth: typeof checkDatabaseHealth;
@@ -131,7 +129,6 @@ const defaultDependencies: AdminRouteDependencies = {
   getAdminDirectory,
   getMarketplaceQueue,
   getSecurityOverview,
-  revokeAdminSession,
   searchSupabaseAudit,
   setAdminRole,
   checkDatabaseHealth,
@@ -364,7 +361,10 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
     case "security": {
       const result = await deps.getSecurityOverview(context);
       const sessions = Array.isArray(result.sessions) ? result.sessions as Record<string, unknown>[] : [];
-      return payload(module, sessions, { status: sessions.length ? "ready" : "empty", data: result });
+      return payload(module, sessions, {
+        status: sessions.length ? "ready" : "empty",
+        data: { ...result, read_only: true, session_revocation_supported: false },
+      });
     }
     case "audit": return auditResult(context, url, false, deps);
     case "notifications":
@@ -418,11 +418,8 @@ async function mutateModule(context: AdminContext, module: AdminRouteModuleId, b
     await deps.setAdminRole(context, { userId, role, action: roleAction, reason });
     return { ok: true, message: "Role assignment changed and audited." };
   }
-  if (module === "security" && action === "revoke_session") {
-    const sessionId = uuidParam(body.sessionId, "session ID");
-    const reason = textParam(body.reason, "reason", 500);
-    await deps.revokeAdminSession(context, sessionId, reason);
-    return { ok: true, message: "Admin session revoked in the security registry and audited." };
+  if (module === "security") {
+    throw new AdminApiError(503, "session_revocation_not_supported", "Security & MFA is read-only. Session revocation and MFA enrollment are not available through this module.");
   }
   if (module === "notifications") {
     throw new AdminApiError(503, "notification_retry_not_supported", "Notification delivery retries are not supported because no delivery worker or delivery log is connected.");
@@ -459,7 +456,10 @@ export async function handleAdminRequest(request: Request, moduleValue: string, 
     else if (routeModule === "settings") permission = "site_config.manage";
     else if (routeModule === "users") permission = "users.manage";
     else if (routeModule === "admins") permission = "roles.manage";
-    else if (routeModule === "security") permission = "security.manage";
+    // Security & MFA has no mutation permission in this module. A POST is
+    // rejected after the ordinary read authorization, never escalated to a
+    // registry/session write.
+    else if (routeModule === "security") permission = "security.read";
     const context = await deps.requireAdminPermission(request, permission);
     const result = await mutateModule(context, routeModule, body, deps);
     return adminJson(result);

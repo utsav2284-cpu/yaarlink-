@@ -44,8 +44,7 @@ function dependencies(overrides = {}) {
     decideMarketplace: async () => undefined,
     getAdminDirectory: async () => ({ profiles: [{ auth_user_id: identity.sub, display_name: 'Synthetic Admin' }], roles: [], assignments: [], invitations: [], invitations_supported: false, role_writes_supported: false }),
     getMarketplaceQueue: async (_context, kind) => kind === 'creator' ? [creator] : [campaign],
-    getSecurityOverview: async () => ({ profile: { status: 'active' }, mfa: { has_verified_totp: true }, sessions: [], events: [], alerts: [], session_revocation_supported: false }),
-    revokeAdminSession: async () => undefined,
+    getSecurityOverview: async () => ({ profile: { status: 'active' }, mfa: { has_verified_totp: true, totp_factor_count: 1, totp_verified_factor_count: 1 }, authentication: { aal: 'aal2', session_registered: true, active_admin: true, verified_totp: true }, sessions: [], events: [], alerts: [], read_only: true, session_revocation_supported: false }),
     searchSupabaseAudit: async () => ({ rows: [auditRow], total: 1 }),
     setAdminRole: async () => undefined,
     checkDatabaseHealth: async () => ({ ok: true, status: 'ok', checkedAt: '2026-01-01T00:00:00Z', checks: { database: 'ok', schema: 'ok' }, missingSchemaItems: 0, pool: { totalCount: 1, idleCount: 1, waitingCount: 0, errorCount: 0 } }),
@@ -107,7 +106,6 @@ test('review is mutation-only and every supported mutation selects the operation
     ['settings', { action: 'save', policy: { defaultExpiryDays: 45, maxExpiryDays: 180 } }, 'site_config.manage'],
     ['users', { action: 'revoke_sessions', id: validId }, 'users.manage'],
     ['admins', { action: 'set_role', userId: validId, role: 'admin', roleAction: 'grant', reason: 'Synthetic' }, 'roles.manage'],
-    ['security', { action: 'revoke_session', sessionId: validId, reason: 'Synthetic' }, 'security.manage'],
   ];
   for (const [module, body, permission] of cases) {
     calls.length = 0;
@@ -115,6 +113,18 @@ test('review is mutation-only and every supported mutation selects the operation
     assert.equal(response.status, 200, module);
     assert.deepEqual(calls[0], ['authorize', permission], module);
   }
+});
+
+test('Security & MFA rejects writes without escalating to a session permission', async () => {
+  const { deps, calls } = dependencies();
+  const { response, body } = await json(await handleAdminRequest(request('security', {
+    method: 'POST', body: { action: 'revoke_session', sessionId: '11111111-1111-4111-8111-111111111111', reason: 'Synthetic' },
+  }), 'security', deps));
+  assert.equal(response.status, 503);
+  assert.equal(body.code, 'session_revocation_not_supported');
+  assert.equal(body.status, 'unavailable');
+  assert.deepEqual(calls[0], ['authorize', 'security.read']);
+  assert.equal(calls.some(([name]) => name === 'revokeAdminSession'), false);
 });
 
 test('authorization failures stop before service calls and preserve their status', async () => {

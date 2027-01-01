@@ -42,7 +42,7 @@ const moduleFixtures = {
   reports: { module: 'reports', status: 'ready', capability: 'connected', rows: [{ id: 'report-1', target_title: 'Asha Example', reason: 'spam', status: 'open', created_at: '2026-01-01T00:00:00Z' }], data: { history: [] } },
   analytics: { module: 'analytics', status: 'ready', capability: 'connected', rows: [{ day: '2026-01-01', metric: 'creators', value: 2 }], summary: [{ label: 'Creators', value: 2 }], data: { export_supported: true } },
   admins: { module: 'admins', status: 'ready', capability: 'connected', rows: [{ auth_user_id: '11111111-1111-4111-8111-111111111111', display_name: 'Synthetic Admin', status: 'active' }], data: { profiles: [{ auth_user_id: '11111111-1111-4111-8111-111111111111', display_name: 'Synthetic Admin', status: 'active', is_owner: true }], roles: [], assignments: [], invitations: [], invitations_supported: false, role_writes_supported: false } },
-  security: { module: 'security', status: 'ready', capability: 'connected', rows: [], data: { profile: { status: 'active', display_name: 'Synthetic Admin' }, mfa: { has_verified_totp: true, totp_verified_factor_count: 1 }, sessions: [], events: [], alerts: [], session_revocation_supported: false } },
+  security: { module: 'security', status: 'ready', capability: 'connected', rows: [], data: { profile: { status: 'active', display_name: 'Synthetic Admin' }, mfa: { has_verified_totp: true, totp_factor_count: 1, totp_verified_factor_count: 1 }, authentication: { aal: 'aal2', session_registered: true, active_admin: true, verified_totp: true }, sessions: [], events: [], alerts: [], read_only: true, session_revocation_supported: false } },
   audit: { module: 'audit', status: 'ready', capability: 'connected', rows: [{ id: '1', occurred_at: '2026-01-01T00:00:00Z', action: 'report.resolve', resource_type: 'report', resource_id: 'report-1', outcome: 'success' }], pagination: { page: 1, pageSize: 50, total: 1, totalPages: 1 }, data: {} },
   notifications: { module: 'notifications', status: 'ready', capability: 'connected', rows: [{ id: 'notification-1', campaign_title: 'Spring Example', kind: 'application', application_status: 'applied', created_at: '2026-01-01T00:00:00Z' }], data: { delivery_retry_supported: false } },
   settings: { module: 'settings', status: 'ready', capability: 'connected', rows: [], data: { policy: { defaultExpiryDays: 45, maxExpiryDays: 180 }, updated_at: null } },
@@ -272,6 +272,9 @@ try {
     moduleBehavior = 'ready';
     await openModule(label, heading);
   }
+  await openModule('Security & MFA', 'Security & MFA');
+  assert.equal(await page.getByRole('button', { name: /Revoke session/ }).count(), 0);
+  assert.equal(await page.getByText('Current session registered', { exact: false }).count() > 0, true);
   await openModule('Agency Management', 'Agency management');
   await page.getByText('Capability not available', { exact: true }).waitFor();
 
