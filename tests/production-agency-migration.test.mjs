@@ -54,6 +54,9 @@ test('Production agency browser access is limited to narrow authenticated public
   assert.match(sql, /security definer set search_path=''/i);
   assert.match(sql, /admin\.has_permission\('agencies\.read'\)/i);
   assert.match(sql, /agencies\.has_secure_session\(\)/i);
+  assert.match(sql, /production_auth_sessions_schema_required/);
+  assert.match(sql, /from auth\\.sessions s/i);
+  assert.match(sql, /s\\.not_after > now\\(\\)/i);
 });
 
 test('agency tenant tables are deny-by-default and verification evidence stays in private Storage', () => {
@@ -293,10 +296,25 @@ test('Production migration replays against a Production-shaped PostgreSQL schema
       'update admin.admin_session_registry set revoked_at=now() where session_id=$1',
       [actorSession]
     );
-    const revokedSession = await db.query(
+    const revokedPlatformPermission = await db.query(
+      "select admin.has_permission('agencies.read') as allowed"
+    );
+    assert.equal(revokedPlatformPermission.rows[0].allowed, false);
+
+    // Agency tenant access intentionally follows the verified current Auth
+    // session, not the separate platform-admin session registry.
+    const memberSession = await db.query(
       'select public.production_admin_agency_session_authorized() as allowed'
     );
-    assert.equal(revokedSession.rows[0].allowed, false);
+    assert.equal(memberSession.rows[0].allowed, true);
+    await db.query(
+      'update auth.sessions set not_after=now()-interval \'1 second\' where id=$1',
+      [actorSession]
+    );
+    const expiredAuthSession = await db.query(
+      'select public.production_admin_agency_session_authorized() as allowed'
+    );
+    assert.equal(expiredAuthSession.rows[0].allowed, false);
   } finally {
     await db.close();
   }
