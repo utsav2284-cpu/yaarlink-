@@ -5,7 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import test from 'node:test';
 
 const sql = await readFile(new URL('../supabase/production/0004_agency_management.sql', import.meta.url), 'utf8');
-const sessionFixSql = await readFile(new URL('../supabase/migrations/20270102110000_agency_session_null_not_after.sql', import.meta.url), 'utf8');
+const sessionFixSql = await readFile(new URL('../supabase/migrations/20270102081010_production_agency_session_null_not_after.sql', import.meta.url), 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const actorSession = '22222222-2222-4222-8222-222222222222';
 
@@ -90,8 +90,9 @@ function splitSqlStatements(input) {
   return statements;
 }
 
-test('Production agency migration is an explicit candidate and targets the Production marketplace schema', () => {
-  assert.match(sql, /CANDIDATE ONLY\. Not deployed to Production/i);
+test('Production agency migration is recorded as applied and targets the Production marketplace schema', () => {
+  assert.match(sql, /APPLIED TO PRODUCTION on 2027-01-02/i);
+  assert.match(sql, /20270102072547 \(production_agency_management_0004\)/i);
   assert.match(sql, /to_regclass\('public\.brands'\)/);
   assert.match(sql, /to_regclass\('public\.creators'\)/);
   assert.match(sql, /to_regclass\('public\.campaigns'\)/);

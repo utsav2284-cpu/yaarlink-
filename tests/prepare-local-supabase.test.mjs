@@ -15,8 +15,8 @@ test('prepares a fresh local-only stack with ordered synthetic SQL and refuses o
  assert.equal(manifest.manifest.length,expectedFiles.length);
  assert.equal((await readdir(join(target,'supabase','migrations'))).length,expectedFiles.length);
  assert.deepEqual(manifest.manifest.slice(0,PREVIEW_MIGRATION_FILES.length).map(item=>item.source),PREVIEW_MIGRATION_FILES);
- assert.ok(manifest.manifest.some(item=>item.source.endsWith('202612240004_admin_preview_directory_capabilities.sql')));
- assert.ok(manifest.manifest.some(item=>item.source.endsWith('20270101044832_admin_preview_restore_security_runtime.sql')));
+ assert.ok(manifest.manifest.some(item=>item.source.endsWith('20270101042950_20261224_admin_preview_directory_capabilities.sql')));
+ assert.ok(manifest.manifest.some(item=>item.source.endsWith('20270101044832_202612240005_admin_preview_restore_security_runtime.sql')));
  const config=await readFile(join(target,'supabase','config.toml'),'utf8');
  assert.match(config,/\[auth\.external\.google\]\s*#.*\s*enabled = false/);
  assert.match(config,/schemas = \["public", "graphql_public", "admin", "preview"\]/);

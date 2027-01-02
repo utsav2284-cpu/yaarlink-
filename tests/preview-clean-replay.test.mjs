@@ -27,7 +27,7 @@ test('clean Preview migration replay creates the complete fail-closed admin runt
     for (const file of PREVIEW_MIGRATION_FILES) {
       // Reproduce the legacy column-level grants found in the Preview catalog
       // immediately before the final reconciliation migration.
-      if (file.endsWith('20270101044832_admin_preview_restore_security_runtime.sql')) {
+      if (file.endsWith('20270101044832_202612240005_admin_preview_restore_security_runtime.sql')) {
         await db.exec(`
           grant select, insert, update (key, value, updated_at, updated_by) on ops.ops_site_config to authenticated;
           grant select (display_name, contact_email) on preview.preview_creators to authenticated;
@@ -38,7 +38,7 @@ test('clean Preview migration replay creates the complete fail-closed admin runt
       }
       const sql = await readFile(file, 'utf8');
       await db.exec(sql);
-      if (file.endsWith('20270101044832_admin_preview_restore_security_runtime.sql') || file.endsWith('20270101051117_admin_preview_postgrest_reconciliation.sql')) {
+      if (file.endsWith('20270101044832_202612240005_admin_preview_restore_security_runtime.sql') || file.endsWith('20270101051117_202612240006_admin_preview_postgrest_reconciliation.sql')) {
         await db.exec(sql); // Forward reconciliation is safe to retry.
       }
     }
@@ -156,7 +156,7 @@ test('PostgREST reconciliation refuses a Production-like marketplace schema', as
       create table preview.preview_campaigns(id integer);
       create table public.creators(id integer);
     `);
-    const sql = await readFile('supabase/migrations/20270101051117_admin_preview_postgrest_reconciliation.sql', 'utf8');
+    const sql = await readFile('supabase/preview/supabase/migrations/20270101051117_202612240006_admin_preview_postgrest_reconciliation.sql', 'utf8');
     await assert.rejects(db.exec(sql), /production_marketplace_schema_detected/);
   } finally {
     await db.close();

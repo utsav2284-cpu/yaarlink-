@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const sql = await readFile(new URL('../supabase/migrations/20270102000006_admin_preview_agency_storage.sql', import.meta.url), 'utf8');
+const sql = await readFile(new URL('../supabase/preview/supabase/migrations/20270102065633_admin_preview_agency_storage.sql', import.meta.url), 'utf8');
 
 test('Preview agency document storage stays private and is scoped to AAL2 agency permissions', () => {
   assert.match(sql, /values \('agency-verification','agency-verification',false,10485760/i);

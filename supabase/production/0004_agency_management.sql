@@ -1,7 +1,8 @@
--- CANDIDATE ONLY. Not deployed to Production.
--- Production migration 0004: Agency Management backend.
--- Ported from the separately tested Preview agency implementation. Apply only
--- after isolated replay, code review, postflight checks and explicit approval.
+-- APPLIED TO PRODUCTION on 2027-01-02 as migration version
+-- 20270102072547 (production_agency_management_0004).
+-- Canonical applied source is archived at
+-- supabase/migrations/20270102072547_production_agency_management_0004.sql.
+-- This file is the maintained module source; do not execute it again.
 -- Existing public marketplace records are referenced by FK; none are copied,
 -- modified or automatically assigned to an agency.
 

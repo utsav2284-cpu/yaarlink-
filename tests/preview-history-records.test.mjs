@@ -27,19 +27,19 @@ test('transcribed Preview history matches read-only migration record checksums',
 
 test('later repository migrations match read-only Preview records after whitespace and comment normalization',async()=>{
  const later={
-  '202611060001_admin_preview_least_privilege':'dc0cf67c5bc2a47126c23eefe71031c2',
-  '202611060002_admin_preview_register_session':'83b3e1f6b1cb31ff7e8064844ea0da67',
-  '202611060003_admin_preview_bootstrap_hardening':'2a9fb75336c626f728ef92e0108f4270',
-  '202611060004_admin_preview_creator_pending_by_default':'bd6de803081f3a5a0e075e4e30e8dda3',
-  '202611060006_admin_preview_recovery_runtime':'137721b136febc37162fc7bcf3b095c8',
-  '202611060007_admin_preview_recovery_runtime_monotonic':'ca650d1fe6ae5d72298c980ecfff636c',
-  '202611060008_admin_preview_recovery_fresh_totp':'ad1c7abc69677a472b7afd243246b794',
-  '202611060009_admin_preview_bootstrap_preflight':'2301b978eb77d2bff2236e8f9d74f104',
-  '202611060010_admin_preview_bootstrap_public_status':'b5316f014733b144fa41bc072c1cc793',
-  '202611060011_admin_preview_marketplace_review':'4c0b09bcf119632a8689fcf545564b13',
+  '20261106035536_admin_preview_least_privilege_api':'dc0cf67c5bc2a47126c23eefe71031c2',
+  '20261106035942_admin_preview_register_session':'83b3e1f6b1cb31ff7e8064844ea0da67',
+  '20261106040628_admin_preview_bootstrap_hardening':'2a9fb75336c626f728ef92e0108f4270',
+  '20261106041808_admin_preview_creator_pending_by_default':'bd6de803081f3a5a0e075e4e30e8dda3',
+  '20261106044055_admin_preview_recovery_runtime':'137721b136febc37162fc7bcf3b095c8',
+  '20261106044157_admin_preview_recovery_runtime_monotonic':'ca650d1fe6ae5d72298c980ecfff636c',
+  '20261106045016_admin_preview_recovery_fresh_totp':'ad1c7abc69677a472b7afd243246b794',
+  '20261106052026_admin_preview_bootstrap_preflight':'2301b978eb77d2bff2236e8f9d74f104',
+  '20261106053038_admin_preview_bootstrap_public_status':'b5316f014733b144fa41bc072c1cc793',
+  '20261106055237_admin_preview_marketplace_review_bridge':'4c0b09bcf119632a8689fcf545564b13',
  };
  for(const [name,expected] of Object.entries(later)) {
-  const sql=(await readFile(`supabase/migrations/${name}.sql`,'utf8')).replace(/--[^\n]*(\n|$)/g,'').trim().replace(/\s+/g,' ');
+  const sql=(await readFile(`supabase/preview/supabase/migrations/${name}.sql`,'utf8')).replace(/--[^\n]*(\n|$)/g,'').trim().replace(/\s+/g,' ');
   assert.equal(createHash('md5').update(sql).digest('hex'),expected,name);
  }
 });

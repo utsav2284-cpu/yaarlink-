@@ -1,0 +1,3 @@
+-- Historical password rotation was executed on Production.
+-- The literal credential is intentionally not stored in Git.
+-- Provision/rotate yaarlink_app LOGIN and password out-of-band using secrets.
