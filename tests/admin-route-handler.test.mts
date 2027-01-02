@@ -441,21 +441,32 @@ test('agency routes use secure session authorization and never platform RBAC', a
   assert.equal(serviceCalls, 0);
 });
 
-test('agency Production reads and writes fail closed before service calls', async () => {
+test('agency Production reads and writes reach the connected services through secure session authorization', async () => {
   let serviceCalls = 0;
   const productionContext = { ...context, production: true };
-  const { deps } = dependencies({
-    requireAdminSession: async () => productionContext,
-    getAgencyDirectory: async () => { serviceCalls += 1; throw new Error('must not run'); },
-    mutateAgency: async () => { serviceCalls += 1; throw new Error('must not run'); },
+  const { deps, calls } = dependencies({
+    requireAdminSession: async () => { calls.push(['session', 'agencies-production']); return productionContext; },
+    getAgencyDirectory: async () => {
+      serviceCalls += 1;
+      return {
+        rows: [{ id: 'agency-prod-1', agency_name: 'Production Agency', account_status: 'active' }],
+        total: 1,
+        metrics: { total_agencies: 1, active_agencies: 1, pending_verification: 0, verified_agencies: 0, suspended_agencies: 0, total_members: 1, managed_brands: 0, managed_creators: 0, active_campaigns: 0 },
+        capabilities: { create: true, update: true, verify: false, suspend: false, delete: false, members_read: true, members_manage: false, relationships_read: true, relationships_manage: false, audit_read: true, moderate: false, ownership_transfer: false, documents_read: true, documents_manage: false, settings_manage: false },
+        page: 1, page_size: 20, total_pages: 1,
+      };
+    },
+    mutateAgency: async () => { serviceCalls += 1; return { id: 'agency-prod-1', updated: true }; },
   });
   const read = await json(await handleAdminRequest(request('agencies'), 'agencies', deps));
   assert.equal(read.response.status, 200);
-  assert.equal(read.body.code, 'agency_schema_not_available');
+  assert.equal(read.body.capability, 'connected');
+  assert.equal(read.body.rows[0].agency_name, 'Production Agency');
   const write = await json(await handleAdminRequest(request('agencies', {
-    method: 'POST', body: { action: 'update', payload: { agencyId: '11111111-1111-4111-8111-111111111111' } },
+    method: 'POST', body: { action: 'update', payload: { agencyId: '11111111-1111-4111-8111-111111111111', city: 'Gaya' } },
   }), 'agencies', deps));
-  assert.equal(write.response.status, 503);
-  assert.equal(write.body.code, 'agency_schema_not_available');
-  assert.equal(serviceCalls, 0);
+  assert.equal(write.response.status, 200);
+  assert.equal(write.body.ok, true);
+  assert.equal(serviceCalls, 2);
+  assert.equal(calls.every(([kind]) => kind === 'session'), true);
 });
