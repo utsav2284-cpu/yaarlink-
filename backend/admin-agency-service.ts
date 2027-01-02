@@ -90,10 +90,12 @@ function invalidResponse(fallback = "agency_rpc_failed"): never {
   throw new AdminApiError(502, fallback, "The agency service returned an invalid response. No substitute data was returned.");
 }
 
-function assertPreview(context: AdminContext): void {
-  if (context.production) {
-    throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency or CRM substitute data was returned.");
-  }
+function agencyRpc(context: AdminContext, functionName: string, args: Record<string, unknown>) {
+  // Production PostgREST exposes only narrow public wrappers; Preview keeps
+  // its isolated admin schema RPC surface.
+  return context.production
+    ? context.client.rpc(`production_admin_${functionName}`, args)
+    : context.client.schema("admin").rpc(functionName, args);
 }
 
 function throwRpcError(error: unknown, fallback = "agency_rpc_failed"): never {
@@ -189,11 +191,10 @@ function nonNegativeInteger(value: unknown): value is number {
 }
 
 export async function getAgencyDirectory(context: AdminContext, input: AgencyDirectoryInput): Promise<RecordValue> {
-  assertPreview(context);
   if (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 50 || !Number.isInteger(input.offset) || input.offset < 0 || input.offset > 100000) {
     throw new AdminApiError(400, "invalid_pagination", "Agency pagination values are invalid.");
   }
-  const result = await context.client.schema("admin").rpc("agency_directory", {
+  const result = await agencyRpc(context, "agency_directory", {
     p_filters: {
       q: input.q,
       status: input.status,
@@ -227,8 +228,7 @@ export async function getAgencyDirectory(context: AdminContext, input: AgencyDir
 }
 
 export async function getAgencyDetails(context: AdminContext, agencyId: string): Promise<RecordValue> {
-  assertPreview(context);
-  const result = await context.client.schema("admin").rpc("agency_details", { p_agency_id: agencyId });
+  const result = await agencyRpc(context, "agency_details", { p_agency_id: agencyId });
   if (result.error) throwRpcError(result.error, "agency_details_failed");
   if (!isRecord(result.data)) invalidResponse("agency_details_failed");
   const agency = allowlistedObject(result.data.agency, DETAIL_FIELDS.agency);
@@ -260,9 +260,8 @@ function normalizeMutation(value: unknown): RecordValue {
 }
 
 export async function mutateAgency(context: AdminContext, input: AgencyMutationInput): Promise<RecordValue> {
-  assertPreview(context);
   if (!input.action || !isRecord(input.payload)) throw new AdminApiError(400, "invalid_agency_payload", "An agency action and JSON payload are required.");
-  const result = await context.client.schema("admin").rpc("agency_mutate", {
+  const result = await agencyRpc(context, "agency_mutate", {
     p_action: input.action,
     p_payload: input.payload,
   });
@@ -271,11 +270,10 @@ export async function mutateAgency(context: AdminContext, input: AgencyMutationI
 }
 
 export async function mutateAgencyRelationship(context: AdminContext, input: AgencyRelationshipInput): Promise<RecordValue> {
-  assertPreview(context);
   if (!["brand", "creator", "campaign"].includes(input.kind) || !input.operation || !isRecord(input.payload)) {
     throw new AdminApiError(400, "invalid_agency_payload", "A relationship kind, operation and JSON payload are required.");
   }
-  const result = await context.client.schema("admin").rpc("agency_relationship_mutate", {
+  const result = await agencyRpc(context, "agency_relationship_mutate", {
     p_kind: input.kind,
     p_operation: input.operation,
     p_payload: input.payload,
@@ -285,9 +283,8 @@ export async function mutateAgencyRelationship(context: AdminContext, input: Age
 }
 
 export async function registerAgencyDocument(context: AdminContext, payload: Record<string, unknown>): Promise<RecordValue> {
-  assertPreview(context);
   if (!isRecord(payload)) throw new AdminApiError(400, "invalid_agency_payload", "A document payload is required.");
-  const result = await context.client.schema("admin").rpc("agency_register_document", { p_payload: payload });
+  const result = await agencyRpc(context, "agency_register_document", { p_payload: payload });
   if (result.error) throwRpcError(result.error, "agency_document_failed");
   return normalizeMutation(result.data);
 }
