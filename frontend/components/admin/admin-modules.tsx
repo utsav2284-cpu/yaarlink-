@@ -142,7 +142,7 @@ function DateFilters({ filters, onChange, onApply }: { filters: AdminModuleFilte
 function CapabilityState({ payload, onRetry }: { payload: AdminModulePayload; onRetry: () => void }) {
   const code = payload.code ?? "";
   const unsupported = payload.capability === "unsupported" || code === "agency_schema_not_available" || code === "notification_retry_not_supported" || code === "session_revocation_not_supported";
-  const sessionRequired = ["admin_auth_required", "admin_auth_invalid", "aal2_required"].includes(code);
+  const sessionRequired = ["admin_auth_required", "admin_auth_invalid", "aal2_required", "agency_secure_session_required"].includes(code);
   const permissionDenied = code === "admin_permission_denied";
   const configuration = code === "admin_environment_mismatch" || code === "admin_auth_not_configured";
   const title = sessionRequired ? "Secure session required" : permissionDenied ? "Permission denied" : unsupported ? "Capability not available" : configuration ? "Configuration unavailable" : "Backend not connected";
