@@ -65,7 +65,7 @@ do $$ begin
      or to_regprocedure('public.production_admin_agency_relationship_mutate(text,text,jsonb)') is not null
      or to_regprocedure('public.production_admin_agency_accept_invitation(uuid,bytea)') is not null
      or to_regprocedure('public.production_admin_agency_register_document(jsonb)') is not null
-     or to_regprocedure('public.production_admin_agency_storage_allowed(text,text)') is not null then
+     or to_regprocedure('agencies.storage_object_allowed(text,text)') is not null then
     raise exception 'production_agency_rpc_already_exists';
   end if;
 end $$;
@@ -1755,7 +1755,7 @@ notify pgrst, 'reload schema';
 -- The helper exposes only a boolean authorization decision; it does not expose
 -- agency rows or document metadata. AAL2, current Auth session and agency
 -- membership or explicit platform document permission are rechecked for every file operation.
-create or replace function public.production_admin_agency_storage_allowed(
+create or replace function agencies.storage_object_allowed(
   p_object_name text,
   p_permission text
 ) returns boolean
@@ -1797,20 +1797,21 @@ begin
       where a.id=v_agency_id and a.account_status='active'
     );
 end $$;
-revoke all on function public.production_admin_agency_storage_allowed(text,text) from public,anon,authenticated,service_role;
-grant execute on function public.production_admin_agency_storage_allowed(text,text) to authenticated;
+revoke all on function agencies.storage_object_allowed(text,text) from public,anon,authenticated,service_role;
+grant usage on schema agencies to authenticated;
+grant execute on function agencies.storage_object_allowed(text,text) to authenticated;
 
 create policy agency_verification_objects_upload
 on storage.objects for insert to authenticated
 with check (
   bucket_id='agency-verification'
-  and public.production_admin_agency_storage_allowed(name,'agency.documents.write')
+  and agencies.storage_object_allowed(name,'agency.documents.write')
 );
 create policy agency_verification_objects_read
 on storage.objects for select to authenticated
 using (
   bucket_id='agency-verification'
-  and public.production_admin_agency_storage_allowed(name,'agency.documents.read')
+  and agencies.storage_object_allowed(name,'agency.documents.read')
 );
 
 -- A just-uploaded object may be cleaned up if metadata registration fails.
@@ -1819,7 +1820,7 @@ create policy agency_verification_objects_delete
 on storage.objects for delete to authenticated
 using (
   bucket_id='agency-verification'
-  and public.production_admin_agency_storage_allowed(name,'agency.documents.cleanup')
+  and agencies.storage_object_allowed(name,'agency.documents.cleanup')
   and owner_id=auth.uid()::text
 );
 
