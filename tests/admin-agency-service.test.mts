@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   getAgencyDirectory,
   getAgencyDetails,
@@ -156,4 +157,60 @@ test('Production agency service uses narrow public RPC wrappers and keeps respon
     ['public', 'production_admin_agency_relationship_mutate'],
     ['public', 'production_admin_agency_register_document'],
   ]);
+});
+
+
+test('agency invitation email delivery stores only a SHA-256 token digest and never returns the raw token', async () => {
+  const invitationId = '44444444-4444-4444-8444-444444444444';
+  const rawToken = 'unit-test-invitation-token-0123456789abcdef';
+  const sent: Array<Record<string, unknown>> = [];
+  const { context, calls } = contextWith((name) => {
+    if (name.endsWith('agency_details')) return detailResult();
+    if (name.endsWith('agency_mutate')) return { id: invitationId, agency_id: agencyId, status: 'pending' };
+    return null;
+  }, true);
+  const result = await mutateAgency(context, {
+    action: 'invite',
+    payload: { agencyId, email: 'member@example.test', role: 'manager' },
+  }, {
+    createToken: () => rawToken,
+    appUrl: () => 'https://www.theyaar.com',
+    sendInvitationEmail: async (message) => { sent.push(message as unknown as Record<string, unknown>); },
+  });
+  const mutation = calls.find((call) => call.name === 'production_admin_agency_mutate');
+  const storedPayload = (mutation?.args as { p_payload: Record<string, unknown> }).p_payload;
+  const expectedHash = createHash('sha256').update(rawToken, 'utf8').digest('hex');
+  assert.equal(storedPayload.tokenHash, expectedHash);
+  assert.equal('token' in storedPayload, false);
+  assert.equal(result.delivery, 'sent');
+  assert.equal(result.id, invitationId);
+  assert.equal(JSON.stringify(result).includes(rawToken), false);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'member@example.test');
+  assert.match(String(sent[0].invitationUrl), /#token=/);
+  assert.equal(String(sent[0].invitationUrl).includes('?token='), false);
+});
+
+test('resending an agency invitation rotates the digest and reports email failures without exposing the token', async () => {
+  const invitationId = '55555555-5555-4555-8555-555555555555';
+  const rawToken = 'unit-test-resend-token-0123456789abcdef';
+  const details = { ...detailResult(), invitations: [{ id: invitationId, email: 'member@example.test', agency_role: 'viewer', status: 'pending' }] };
+  const { context, calls } = contextWith((name) => {
+    if (name.endsWith('agency_details')) return details;
+    if (name.endsWith('agency_mutate')) return { id: invitationId, agency_id: agencyId, status: 'pending' };
+    return null;
+  }, true);
+  const result = await mutateAgency(context, {
+    action: 'resend_invitation',
+    payload: { agencyId, invitationId },
+  }, {
+    createToken: () => rawToken,
+    appUrl: () => 'https://www.theyaar.com',
+    sendInvitationEmail: async () => { throw new Error('provider unavailable'); },
+  });
+  const mutation = calls.find((call) => call.name === 'production_admin_agency_mutate');
+  const storedPayload = (mutation?.args as { p_payload: Record<string, unknown> }).p_payload;
+  assert.equal(storedPayload.tokenHash, createHash('sha256').update(rawToken, 'utf8').digest('hex'));
+  assert.equal(result.delivery, 'failed');
+  assert.equal(JSON.stringify(result).includes(rawToken), false);
 });
