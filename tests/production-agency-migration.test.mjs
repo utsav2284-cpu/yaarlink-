@@ -5,6 +5,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import test from 'node:test';
 
 const sql = await readFile(new URL('../supabase/production/0004_agency_management.sql', import.meta.url), 'utf8');
+const sessionFixSql = await readFile(new URL('../supabase/migrations/20270102110000_agency_session_null_not_after.sql', import.meta.url), 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const actorSession = '22222222-2222-4222-8222-222222222222';
 
@@ -139,6 +140,8 @@ test('Production agency browser access is limited to narrow authenticated public
   assert.match(sql, /production_auth_sessions_schema_required/);
   assert.match(sql, /from auth\.sessions s/i);
   assert.match(sql, /s\.not_after > now\(\)/i);
+  assert.match(sessionFixSql, /s\.not_after is null\s+or s\.not_after > now\(\)/i);
+  assert.match(sessionFixSql, /create or replace function agencies\.has_secure_session\(\)/i);
 });
 
 test('agency tenant tables are deny-by-default and verification evidence stays in private Storage', () => {
@@ -180,7 +183,7 @@ async function productionFixture() {
       id uuid primary key,
       user_id uuid not null,
       aal text not null,
-      not_after timestamptz not null
+      not_after timestamptz
     );
     create table auth.mfa_factors(
       id uuid primary key,
@@ -311,6 +314,8 @@ async function productionFixture() {
       throw new Error(`Agency migration statement ${index + 1}/${statements.length} at line ${line} failed: ${preview} :: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  // Replay the forward-only fix after the original Production agency migration.
+  await db.exec(sessionFixSql);
   await db.exec(`
     select set_config(
       'request.jwt.claims',
@@ -403,6 +408,15 @@ test('Production migration replays against a Production-shaped PostgreSQL schema
       'select public.production_admin_agency_session_authorized() as allowed'
     );
     assert.equal(memberSession.rows[0].allowed, true);
+
+    // NULL means there is no absolute session expiry; the remaining checks
+    // (user, session id, AAL2 and verified TOTP) must still pass.
+    await db.query('update auth.sessions set not_after=null where id=$1', [actorSession]);
+    const unboundedAuthSession = await db.query(
+      'select public.production_admin_agency_session_authorized() as allowed'
+    );
+    assert.equal(unboundedAuthSession.rows[0].allowed, true);
+
     await db.query(
       'update auth.sessions set not_after=now()-interval \'1 second\' where id=$1',
       [actorSession]
