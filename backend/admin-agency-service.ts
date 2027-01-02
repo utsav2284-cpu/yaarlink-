@@ -279,7 +279,13 @@ function normalizeMutation(value: unknown): RecordValue & { id: string } {
 
 const defaultAgencyInvitationDependencies: AgencyInvitationDependencies = {
   createToken: () => randomBytes(32).toString("base64url"),
-  appUrl: () => process.env.APP_URL?.trim() || "https://www.theyaar.com",
+  appUrl: () => {
+    const configured = process.env.APP_URL?.trim();
+    if (configured) return configured;
+    if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+    if (process.env.NODE_ENV !== "production") return "http://localhost:3000";
+    return "https://www.theyaar.com";
+  },
   sendInvitationEmail: sendAgencyInvitationEmail,
 };
 
