@@ -3,7 +3,7 @@ import { AgencyInvitationAcceptance } from "@/frontend/components/admin/agency-i
 
 export const metadata: Metadata = {
   title: "Accept agency invitation · YaarLink Admin",
-  robots: { index: false, follow: false, nocache: true },
+  robots: { index: false, follow: false },
 };
 
 type PageProps = {
