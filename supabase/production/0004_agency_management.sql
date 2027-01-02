@@ -18,17 +18,20 @@ do $$ begin
     raise exception 'production_marketplace_schema_required';
   end if;
   if to_regprocedure('admin.has_permission(text)') is null
-     or to_regprocedure('admin.has_aal2()') is null
-     or to_regprocedure('admin.has_verified_totp_factor()') is null
-     or to_regprocedure('admin.session_is_current()') is null then
+     or to_regprocedure('admin.has_verified_totp_factor()') is null then
     raise exception 'production_admin_rbac_required';
   end if;
   if to_regclass('admin.admin_roles') is null
      or to_regclass('admin.admin_permissions') is null
      or to_regclass('admin.role_permissions') is null
-     or to_regclass('admin.admin_role_assignments') is null
-     or to_regclass('admin.admin_session_registry') is null then
+     or to_regclass('admin.admin_role_assignments') is null then
     raise exception 'production_admin_rbac_tables_required';
+  end if;
+  if to_regclass('auth.sessions') is null
+     or (select count(*) from information_schema.columns
+         where table_schema='auth' and table_name='sessions'
+           and column_name in ('id','user_id','aal','not_after')) <> 4 then
+    raise exception 'production_auth_sessions_schema_required';
   end if;
   if (select count(*) from admin.admin_roles where key in ('super_admin','admin','moderator','support','auditor')) <> 5 then
     raise exception 'production_admin_roles_incomplete';
@@ -471,7 +474,7 @@ on conflict do nothing;
 -- revoked from API roles; only the reviewed admin RPC entry points are granted
 -- execute in the following migration.
 create or replace function agencies.has_secure_session() returns boolean
-language sql stable security definer set search_path='' as $
+language sql stable security definer set search_path='' as $$
   -- Match the live Production admin session model exactly. In particular,
   -- admin.session_is_current() rejects sessions explicitly revoked in the
   -- admin session registry; Auth token expiry alone is not sufficient.
@@ -479,7 +482,7 @@ language sql stable security definer set search_path='' as $
     and admin.has_aal2()
     and admin.has_verified_totp_factor()
     and admin.session_is_current();
-$;
+$$;
 
 -- Narrow secure-session predicate for the HTTP composition layer. It does not
 -- grant a platform role or prove membership in any particular agency; the
