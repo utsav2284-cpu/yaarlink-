@@ -28,7 +28,7 @@ test('agency invitation email uses configured Resend delivery and escapes dynami
     assert.deepEqual(request?.body.to, ['member@example.test']);
     assert.match(String(request?.body.subject), /YaarLink/);
     assert.match(String(request?.body.html), /&lt;Agency &amp; Co&gt;/);
-    assert.match(String(request?.body.text), /account_manager/);
+    assert.match(String(request?.body.text), /account manager/);
     assert.match(String(request?.body.text), /#token=/);
   } finally {
     globalThis.fetch = previousFetch;
