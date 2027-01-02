@@ -493,9 +493,6 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
     case "brands": return payload(module, await deps.listBrands());
     case "agencies": {
-      if (context.production) {
-        throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency data was returned.");
-      }
       const agencyId = url.searchParams.get("agencyId");
       if (agencyId) {
         const details = await (deps.getAgencyDetails ?? defaultDependencies.getAgencyDetails)(context, uuidParam(agencyId, "agency ID"));
@@ -610,9 +607,6 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
 async function mutateModule(context: AdminContext, module: AdminRouteModuleId, body: Record<string, unknown>, deps: AdminRouteDependencies = defaultDependencies): Promise<Record<string, unknown>> {
   const action = textParam(body.action, "action", 60, true);
   if (module === "agencies") {
-    if (context.production) {
-      throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency write was attempted.");
-    }
     const payload = agencyPayload(body);
     if (action === "relationship") {
       const kind = textParam(body.kind, "kind", 20, true);
