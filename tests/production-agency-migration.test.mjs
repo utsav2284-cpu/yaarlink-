@@ -69,7 +69,26 @@ function splitSqlStatements(input) {
       quote = char;
       continue;
     }
-    if (char === '
+    if (char === '$') {
+      const match = input.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if (match) {
+        dollarTag = match[0];
+        i += dollarTag.length - 1;
+        continue;
+      }
+    }
+    if (char === ';') {
+      const statement = input.slice(start, i + 1).trim();
+      if (statement) statements.push({ statement, start });
+      start = i + 1;
+    }
+  }
+
+  const tail = input.slice(start).trim();
+  if (tail) statements.push({ statement: tail, start });
+  return statements;
+}
+
 test('Production agency migration is an explicit candidate and targets the Production marketplace schema', () => {
   assert.match(sql, /CANDIDATE ONLY\. Not deployed to Production/i);
   assert.match(sql, /to_regclass\('public\.brands'\)/);
@@ -282,8 +301,8 @@ async function productionFixture() {
     try {
       await db.exec(item.statement);
     } catch (error) {
-      const line = sql.slice(0, item.start).split('\\n').length;
-      const preview = item.statement.replace(/\\s+/g, ' ').slice(0, 220);
+      const line = sql.slice(0, item.start).split('\n').length;
+      const preview = item.statement.replace(/\s+/g, ' ').slice(0, 220);
       throw new Error(`Agency migration statement ${index + 1}/${statements.length} at line ${line} failed: ${preview} :: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
