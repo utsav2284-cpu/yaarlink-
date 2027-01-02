@@ -24,13 +24,15 @@ function flags(names: string[]): Record<string, boolean> {
 
 function contextWith(handler: (name: string, args: unknown) => unknown, production = false) {
   const calls: Array<{ schema: string; name: string; args: unknown }> = [];
+  const invoke = async (schema: string, name: string, args: unknown) => {
+    calls.push({ schema, name, args });
+    const result = await handler(name, args);
+    return result && typeof result === 'object' && 'data' in result ? result : { data: result, error: null };
+  };
   const client = {
+    rpc: (name: string, args: unknown) => invoke('public', name, args),
     schema(schema: string) {
-      return { rpc: async (name: string, args: unknown) => {
-        calls.push({ schema, name, args });
-        const result = await handler(name, args);
-        return result && typeof result === 'object' && 'data' in result ? result : { data: result, error: null };
-      } };
+      return { rpc: (name: string, args: unknown) => invoke(schema, name, args) };
     },
   };
   const context = { identity, token: 'synthetic-token', production, client } as unknown as AdminContext;
@@ -104,9 +106,13 @@ test('agency mutations preserve validated JSON payloads and map safe errors', as
   await assert.rejects(getAgencyDirectory(missing.context, { q: '', status: '', verification: '', sort: 'created_desc', from: null, to: null, limit: 20, offset: 0 }), (error: unknown) => error instanceof AdminApiError && error.status === 503 && error.code === 'agency_schema_not_available');
 });
 
-test('secure agency session predicate uses the admin schema and fails closed', async () => {
+test('secure agency session predicate selects the environment-specific RPC and fails closed', async () => {
   const calls: Array<{ schema: string; name: string }> = [];
   const client = {
+    rpc: async (name: string) => {
+      calls.push({ schema: 'public', name });
+      return { data: true, error: null };
+    },
     schema(schema: string) {
       return { rpc: async (name: string) => {
         calls.push({ schema, name });
@@ -115,16 +121,39 @@ test('secure agency session predicate uses the admin schema and fails closed', a
     },
   } as unknown as AdminContext['client'];
   await assertAgencySessionRpc(client);
-  assert.deepEqual(calls, [{ schema: 'admin', name: 'agency_session_authorized' }]);
+  await assertAgencySessionRpc(client, true);
+  assert.deepEqual(calls, [
+    { schema: 'admin', name: 'agency_session_authorized' },
+    { schema: 'public', name: 'production_admin_agency_session_authorized' },
+  ]);
 
   const deniedClient = { schema: () => ({ rpc: async () => ({ data: false, error: null }) }) } as unknown as AdminContext['client'];
   await assert.rejects(assertAgencySessionRpc(deniedClient), (error: unknown) => error instanceof AdminApiError && error.status === 403);
 });
 
-test('agency service refuses Production before opening an RPC', async () => {
-  const { context, calls } = contextWith(() => directoryResult(), true);
-  await assert.rejects(getAgencyDirectory(context, { q: '', status: '', verification: '', sort: 'created_desc', from: null, to: null, limit: 20, offset: 0 }), (error: unknown) => error instanceof AdminApiError && error.status === 503 && error.code === 'agency_schema_not_available');
-  await assert.rejects(getAgencyDetails(context, agencyId), (error: unknown) => error instanceof AdminApiError && error.status === 503);
-  await assert.rejects(mutateAgency(context, { action: 'update', payload: { agencyId } }), (error: unknown) => error instanceof AdminApiError && error.status === 503);
-  assert.equal(calls.length, 0);
+test('Production agency service uses narrow public RPC wrappers and keeps response allowlists', async () => {
+  const { context, calls } = contextWith((name) => {
+    if (name === 'production_admin_agency_directory') return directoryResult();
+    if (name === 'production_admin_agency_details') return detailResult();
+    if (name === 'production_admin_agency_mutate') return { id: agencyId, updated: true };
+    if (name === 'production_admin_agency_relationship_mutate') return { id: agencyId, status: 'active' };
+    if (name === 'production_admin_agency_register_document') return { id: agencyId, document_type: 'registration' };
+    return null;
+  }, true);
+
+  const directory = await getAgencyDirectory(context, { q: '', status: '', verification: '', sort: 'created_desc', from: null, to: null, limit: 20, offset: 0 });
+  assert.equal(directory.rows[0].agency_name, 'Example Agency');
+  assert.equal('tax_identifier_hash' in directory.rows[0], false);
+  await getAgencyDetails(context, agencyId);
+  await mutateAgency(context, { action: 'update', payload: { agencyId } });
+  await mutateAgencyRelationship(context, { kind: 'brand', operation: 'create', payload: { agencyId, targetId: agencyId } });
+  await registerAgencyDocument(context, { agencyId, documentType: 'registration', objectPath: `${agencyId}/registration.pdf` });
+
+  assert.deepEqual(calls.map((call) => [call.schema, call.name]), [
+    ['public', 'production_admin_agency_directory'],
+    ['public', 'production_admin_agency_details'],
+    ['public', 'production_admin_agency_mutate'],
+    ['public', 'production_admin_agency_relationship_mutate'],
+    ['public', 'production_admin_agency_register_document'],
+  ]);
 });
