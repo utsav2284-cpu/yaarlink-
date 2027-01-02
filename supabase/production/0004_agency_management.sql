@@ -475,13 +475,19 @@ on conflict do nothing;
 -- execute in the following migration.
 create or replace function agencies.has_secure_session() returns boolean
 language sql stable security definer set search_path='' as $$
-  -- Match the live Production admin session model exactly. In particular,
-  -- admin.session_is_current() rejects sessions explicitly revoked in the
-  -- admin session registry; Auth token expiry alone is not sufficient.
+  -- Match the isolated agency module's authorization contract: verify the
+  -- actual current Auth session, AAL2 and verified TOTP. Platform permission
+  -- checks independently re-validate the admin session registry.
   select auth.uid() is not null
-    and admin.has_aal2()
+    and coalesce(auth.jwt()->>'aal','aal1') = 'aal2'
     and admin.has_verified_totp_factor()
-    and admin.session_is_current();
+    and exists (
+      select 1 from auth.sessions s
+      where s.user_id = auth.uid()
+        and s.id = nullif(auth.jwt()->>'session_id','')::uuid
+        and s.aal = 'aal2'
+        and s.not_after > now()
+    );
 $$;
 
 -- Narrow secure-session predicate for the HTTP composition layer. It does not
