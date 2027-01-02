@@ -1820,7 +1820,7 @@ on storage.objects for delete to authenticated
 using (
   bucket_id='agency-verification'
   and public.production_admin_agency_storage_allowed(name,'agency.documents.cleanup')
-  and (owner=auth.uid() or owner_id=auth.uid()::text)
+  and owner_id=auth.uid()::text
 );
 
 
