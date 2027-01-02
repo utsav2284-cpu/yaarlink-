@@ -267,7 +267,7 @@ export async function getAgencyDetails(context: AdminContext, agencyId: string):
   return rows;
 }
 
-function normalizeMutation(value: unknown): RecordValue {
+function normalizeMutation(value: unknown): RecordValue & { id: string } {
   const normalized = allowlistedObject(value, [
     "id", "agency_id", "updated", "verification_status", "account_status", "deleted", "flagged",
     "status", "expires_at", "delivery", "role", "new_owner_user_id", "updated_keys", "assigned_count",
