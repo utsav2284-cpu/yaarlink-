@@ -60,6 +60,8 @@ test('agency tenant tables are deny-by-default and verification evidence stays i
   assert.match(sql, /alter table %s enable row level security/i);
   assert.match(sql, /revoke all on all tables in schema agencies from public, anon, authenticated, service_role/i);
   assert.match(sql, /values \('agency-verification','agency-verification',false,10485760/i);
+  assert.match(sql, /production_storage_rls_required/);
+  assert.match(sql, /agency_storage_policy_already_exists/);
   assert.match(sql, /create policy agency_verification_objects_upload[\s\S]*?for insert to authenticated/i);
   assert.match(sql, /create policy agency_verification_objects_read[\s\S]*?for select to authenticated/i);
   assert.match(sql, /agency\.documents\.write/);
