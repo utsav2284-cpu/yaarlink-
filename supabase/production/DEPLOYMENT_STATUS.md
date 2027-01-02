@@ -18,3 +18,5 @@
 - Verification evidence uses a private Storage bucket with membership- and AAL2-gated upload/read policies.
 - Required before deployment: isolated Production-shaped replay, SQL/RLS and Storage-policy review, Supabase security advisor checks, postflight verification, and a separate explicit Production deployment approval.
 - No Production DDL, data writes, bucket creation, or deployment was performed while preparing this candidate.
+
+- Secure agency sessions reuse Production's `admin.session_is_current()` registry check; a session revoked in `admin.admin_session_registry` cannot use agency membership permissions.
