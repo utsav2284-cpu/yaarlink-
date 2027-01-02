@@ -17,7 +17,7 @@ Two historical role-credential migrations were restored with credentials removed
 - Isolated history archive: `supabase/preview/supabase/migrations/`.
 - This is not part of the root Production migration stream and must never be copied into `supabase/migrations/`.
 
-The Preview archive preserves the separate Preview project's applied history for audit and recovery. It is not connected to Production. Any future Preview integration must use a separate working directory and project binding and must be tested independently.
+The Preview archive preserves the separate Preview project's applied migration version/name set for audit and offline recovery. Two Preview SQL files (`20261105193246` and `20261105195049`) intentionally omit synthetic business-data seed inserts; see `supabase/preview/README.md`. It is not connected to Production. Any future Preview integration must use a separate working directory and project binding and must be tested independently.
 
 ## Verification
 
