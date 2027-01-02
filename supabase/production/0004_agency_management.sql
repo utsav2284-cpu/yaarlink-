@@ -36,6 +36,19 @@ do $$ begin
   if to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null then
     raise exception 'production_storage_required';
   end if;
+  if not exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='storage' and c.relname='objects' and c.relkind='r' and c.relrowsecurity
+  ) then
+    raise exception 'production_storage_rls_required';
+  end if;
+  if exists (
+    select 1 from pg_policies
+    where schemaname='storage' and tablename='objects'
+      and policyname in ('agency_verification_objects_upload','agency_verification_objects_read')
+  ) then
+    raise exception 'agency_storage_policy_already_exists';
+  end if;
   if to_regnamespace('agencies') is not null then
     raise exception 'agency_schema_already_installed';
   end if;
