@@ -622,7 +622,12 @@ async function mutateModule(context: AdminContext, module: AdminRouteModuleId, b
       return { ok: true, message: "Private document metadata registered. The object remains private.", ...result };
     }
     const result = await (deps.mutateAgency ?? defaultDependencies.mutateAgency)(context, { action, payload });
-    return { ok: true, message: agencyMutationMessage(action), ...result };
+    const message = action === "invite" || action === "resend_invitation"
+      ? result.delivery === "sent"
+        ? "The invitation email was sent with a fresh, one-time acceptance link. The raw token was not returned."
+        : "The invitation is saved, but email delivery could not be confirmed. Use Resend invitation to rotate the link and try again."
+      : agencyMutationMessage(action);
+    return { ok: true, message, ...result };
   }
   if (module === "review") {
     const kind = textParam(body.kind, "kind", 20, true);
