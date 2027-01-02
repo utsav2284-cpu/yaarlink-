@@ -14,6 +14,8 @@ test('Production agency migration is an explicit candidate and targets the Produ
   assert.match(sql, /to_regclass\('public\.creators'\)/);
   assert.match(sql, /to_regclass\('public\.campaigns'\)/);
   assert.match(sql, /agency_schema_already_installed/);
+  assert.match(sql, /to_regnamespace\('agencies'\) is not null/i);
+  assert.doesNotMatch(sql, /end \$;/);
   assert.doesNotMatch(sql, /app_preview\.|preview\.preview_creators|production_marketplace_schema_detected|preview_only_application_schema_required/i);
   assert.doesNotMatch(sql, /\b(?:insert\s+into|update|delete\s+from)\s+public\./i);
 });
