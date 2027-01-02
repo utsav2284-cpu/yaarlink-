@@ -241,7 +241,7 @@ export async function assertAgencySessionRpc(client: AdminClient, production = f
     : await client.schema("admin").rpc("agency_session_authorized");
   if (result.error) throw result.error;
   if (result.data !== true) {
-    throw new AdminApiError(403, "admin_permission_denied", "A current AAL2 session with verified TOTP is required.");
+    throw new AdminApiError(403, "agency_secure_session_required", "A current AAL2 session with verified TOTP is required.");
   }
 }
 
