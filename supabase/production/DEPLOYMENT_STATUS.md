@@ -19,4 +19,4 @@
 - Required before deployment: isolated Production-shaped replay, SQL/RLS and Storage-policy review, Supabase security advisor checks, postflight verification, and a separate explicit Production deployment approval.
 - No Production DDL, data writes, bucket creation, or deployment was performed while preparing this candidate.
 
-- Secure agency sessions reuse Production's `admin.session_is_current()` registry check; a session revoked in `admin.admin_session_registry` cannot use agency membership permissions.
+- Platform-admin permission checks continue to use Production's `admin.session_is_current()` revocation registry. Agency membership checks follow the isolated module's current AAL2/TOTP Auth-session contract and recheck active tenant membership/status on each RPC.
