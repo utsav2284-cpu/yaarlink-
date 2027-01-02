@@ -1,3 +1,6 @@
+-- Historical Preview migration version 20261105193246 (admin_preview_views_bootstrap_modules_seed).
+-- Offline archive only. Synthetic business seed inserts are intentionally removed
+-- from this copy; the deployed Preview migration history is retained in Supabase.
 create or replace view admin.my_profile with (security_invoker=true, security_barrier=true) as select auth_user_id, display_name, status, is_owner, created_at, last_login_at from admin.admin_profiles;
 create or replace view admin.admin_profile_directory with (security_invoker=true, security_barrier=true) as select auth_user_id, display_name, status, is_owner from admin.admin_profiles;
 create or replace view admin.my_sessions with (security_invoker=true, security_barrier=true) as select session_id, created_at, last_seen_at, user_agent, revoked_at from admin.admin_session_registry;
@@ -60,10 +63,3 @@ create policy crm_rw on preview.crm_contacts for all to authenticated using (adm
 create policy crm_interactions_rw on preview.crm_interactions for all to authenticated using (admin.has_permission('crm.read')) with check (admin.has_permission('crm.manage'));
 create policy privacy_rw on preview.privacy_requests for all to authenticated using (admin.has_permission('privacy.read')) with check (admin.has_permission('privacy.manage'));
 create policy backups_read on ops.ops_backup_records for select to authenticated using (admin.has_permission('backups.read'));
-insert into preview.preview_brands (name, industry) values ('Acme Glow (Synthetic)','Beauty'),('Northwind Snacks (Synthetic)','Food'),('Orbit Fitness (Synthetic)','Fitness');
-insert into preview.preview_creators (display_name, handle, niche, follower_band) values ('Aarav Demo','@aarav.demo','Comedy','100k-500k'),('Meera Studio','@meera.studio','Beauty','500k-1M'),('Kabir Travels','@kabir.travels','Travel','50k-100k'),('Sana Cooks','@sana.cooks','Food','1M+');
-insert into preview.preview_users (display_name, email) values ('Demo User One','user.one@example.com'),('Demo User Two','user.two@example.com');
-insert into preview.preview_campaigns (brand_id, title, status, budget_band, starts_on, ends_on) select id,'Launch Week (Synthetic)','live','₹1-5L', current_date, current_date+30 from preview.preview_brands where name like 'Acme%';
-insert into preview.preview_campaigns (brand_id, title, status, budget_band, starts_on, ends_on) select id,'Festive Push (Synthetic)','draft','₹5-10L', current_date+7, current_date+37 from preview.preview_brands where name like 'Northwind%';
-insert into ops.ops_site_config (key, value) values ('preview_banner', '{"text":"Synthetic Preview data — not real marketplace data","enabled":true}'::jsonb);
-insert into ops.ops_backup_records (backup_type, scope, status, location_label, notes) values ('logical','admin-preview-v2','recorded','off-project-encrypted (label only)','Synthetic operational record; no real backup taken by this seed');
