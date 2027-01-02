@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(
-  "supabase/migrations/20270101044832_admin_preview_restore_security_runtime.sql",
+  "supabase/preview/supabase/migrations/20270101044832_202612240005_admin_preview_restore_security_runtime.sql",
   "utf8",
 );
 const postgrestMigration = await readFile(
-  "supabase/migrations/20270101051117_admin_preview_postgrest_reconciliation.sql",
+  "supabase/preview/supabase/migrations/20270101051117_202612240006_admin_preview_postgrest_reconciliation.sql",
   "utf8",
 );
 
