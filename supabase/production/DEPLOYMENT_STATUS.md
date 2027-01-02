@@ -20,3 +20,8 @@
 - No Production DDL, data writes, bucket creation, or deployment was performed while preparing this candidate.
 
 - Platform-admin permission checks continue to use Production's `admin.session_is_current()` revocation registry. Agency membership checks follow the isolated module's current AAL2/TOTP Auth-session contract and recheck active tenant membership/status on each RPC.
+
+
+- Agency invite delivery now generates a random one-time token, stores only its SHA-256 digest, and sends the raw token in a URL fragment through the existing Resend transport. Acceptance requires the invited address to belong to an existing confirmed Admin Auth account and a fresh AAL2/TOTP session; public Admin registration is not enabled.
+- The Agency Management UI now uploads PDF/PNG/JPEG evidence directly to the private 10 MB bucket, registers metadata, creates 60-second signed access URLs, and can remove only a just-uploaded unregistered object after a failed metadata write. Registered evidence is not deletable through the cleanup policy.
+- Preview Storage policy migration candidate: `20270102000006_admin_preview_agency_storage.sql`. It has not been applied to the Preview project.
