@@ -1,5 +1,7 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { AdminContext } from "./admin-api";
 import { AdminApiError } from "./admin-api";
+import { sendAgencyInvitationEmail } from "./email";
 
 export type AgencyDirectoryInput = {
   q: string;
@@ -21,6 +23,19 @@ export type AgencyRelationshipInput = {
   kind: "brand" | "creator" | "campaign";
   operation: string;
   payload: Record<string, unknown>;
+};
+
+export type AgencyInvitationEmailInput = {
+  to: string;
+  agencyName: string;
+  role: string;
+  invitationUrl: string;
+};
+
+export type AgencyInvitationDependencies = {
+  createToken: () => string;
+  appUrl: () => string;
+  sendInvitationEmail: (input: AgencyInvitationEmailInput) => Promise<void>;
 };
 
 type RecordValue = Record<string, unknown>;
@@ -259,14 +274,105 @@ function normalizeMutation(value: unknown): RecordValue {
   return normalized;
 }
 
-export async function mutateAgency(context: AdminContext, input: AgencyMutationInput): Promise<RecordValue> {
+const defaultAgencyInvitationDependencies: AgencyInvitationDependencies = {
+  createToken: () => randomBytes(32).toString("base64url"),
+  appUrl: () => process.env.APP_URL?.trim() || "https://www.theyaar.com",
+  sendInvitationEmail: sendAgencyInvitationEmail,
+};
+
+function agencyInvitationUrl(appUrl: string, invitationId: string, token: string): string {
+  let origin: URL;
+  try {
+    origin = new URL(appUrl);
+  } catch {
+    throw new AdminApiError(503, "agency_invitation_url_not_configured", "Agency invitation email is not configured for this deployment.");
+  }
+  if (origin.protocol !== "https:" && origin.hostname !== "localhost" && origin.hostname !== "127.0.0.1") {
+    throw new AdminApiError(503, "agency_invitation_url_not_configured", "Agency invitation email requires a secure application URL.");
+  }
+  const link = new URL(`/admin/agency-invitation?id=${encodeURIComponent(invitationId)}`, origin.origin);
+  // Keep the bearer token in the URL fragment so it is never sent in HTTP
+  // requests, server logs, referrer headers, or analytics query strings.
+  link.hash = new URLSearchParams({ token }).toString();
+  return link.toString();
+}
+
+async function invitationContext(
+  context: AdminContext,
+  input: AgencyMutationInput,
+): Promise<{ agencyName: string; to: string; role: string }> {
+  const agencyId = typeof input.payload.agencyId === "string" ? input.payload.agencyId : "";
+  if (!agencyId) throw new AdminApiError(400, "invalid_agency_id", "An agency ID is required for this invitation.");
+  const details = await getAgencyDetails(context, agencyId);
+  const agency = isRecord(details.agency) ? details.agency : {};
+  let to = "";
+  let role = "";
+  if (input.action === "invite") {
+    to = typeof input.payload.email === "string" ? input.payload.email.trim().toLowerCase() : "";
+    role = typeof input.payload.role === "string" ? input.payload.role.trim() : "";
+  } else {
+    const invitationId = typeof input.payload.invitationId === "string" ? input.payload.invitationId : "";
+    const invitations = Array.isArray(details.invitations) ? details.invitations as RecordValue[] : [];
+    const invitation = invitations.find((row) => row.id === invitationId);
+    if (!invitation) throw new AdminApiError(404, "agency_invitation_not_found", "The invitation was not found in this agency. Refresh the details and try again.");
+    if (invitation.status !== "pending" && invitation.status !== "expired") {
+      throw new AdminApiError(409, "agency_invitation_not_resendable", "Only pending or expired invitations can be resent.");
+    }
+    to = typeof invitation.email === "string" ? invitation.email.trim().toLowerCase() : "";
+    role = typeof invitation.agency_role === "string" ? invitation.agency_role : "";
+  }
+  if (!to || !to.includes("@") || !role) {
+    throw new AdminApiError(400, "invalid_agency_invitation", "A valid invitee email and agency role are required.");
+  }
+  return {
+    agencyName: typeof agency.agency_name === "string" ? agency.agency_name : "YaarLink agency",
+    to,
+    role,
+  };
+}
+
+export async function mutateAgency(
+  context: AdminContext,
+  input: AgencyMutationInput,
+  invitationDependencies: Partial<AgencyInvitationDependencies> = {},
+): Promise<RecordValue> {
   if (!input.action || !isRecord(input.payload)) throw new AdminApiError(400, "invalid_agency_payload", "An agency action and JSON payload are required.");
+
+  const shouldSendInvitation = input.action === "invite" || input.action === "resend_invitation";
+  const delivery = shouldSendInvitation ? await invitationContext(context, input) : null;
+  const dependencies = { ...defaultAgencyInvitationDependencies, ...invitationDependencies };
+  let payload = input.payload;
+  let invitationToken = "";
+  if (delivery) {
+    invitationToken = dependencies.createToken();
+    if (typeof invitationToken !== "string" || invitationToken.length < 32 || !/^[A-Za-z0-9_-]+$/.test(invitationToken)) {
+      throw new AdminApiError(500, "agency_invitation_token_failed", "A secure invitation token could not be generated.");
+    }
+    payload = { ...input.payload, tokenHash: createHash("sha256").update(invitationToken, "utf8").digest("hex") };
+  }
+
   const result = await agencyRpc(context, "agency_mutate", {
     p_action: input.action,
-    p_payload: input.payload,
+    p_payload: payload,
   });
   if (result.error) throwRpcError(result.error, "agency_mutation_failed");
-  return normalizeMutation(result.data);
+  const normalized = normalizeMutation(result.data);
+  if (!delivery) return normalized;
+
+  try {
+    await dependencies.sendInvitationEmail({
+      to: delivery.to,
+      agencyName: delivery.agencyName,
+      role: delivery.role,
+      invitationUrl: agencyInvitationUrl(dependencies.appUrl(), normalized.id, invitationToken),
+    });
+    return { ...normalized, delivery: "sent" };
+  } catch {
+    // The database invitation and its token digest are already committed.
+    // Resending rotates the digest and creates a new one-time link; no raw
+    // token is returned to the caller, including on mail-provider failures.
+    return { ...normalized, delivery: "failed" };
+  }
 }
 
 export async function mutateAgencyRelationship(context: AdminContext, input: AgencyRelationshipInput): Promise<RecordValue> {
