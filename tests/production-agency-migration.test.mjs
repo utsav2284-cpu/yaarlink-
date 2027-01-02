@@ -132,7 +132,7 @@ test('Production agency browser access is limited to narrow authenticated public
   assert.match(sql, /revoke all on function public\.production_admin_agency_session_authorized[\s\S]*?from public,anon,authenticated,service_role/i);
   assert.match(sql, /grant execute on function public\.production_admin_agency_session_authorized[\s\S]*?to authenticated/i);
   assert.match(sql, /security definer set search_path=''/i);
-  assert.match(sql, /create or replace function agencies\.storage_object_allowed\(p_object_name text, p_permission text\)/i);
+  assert.match(sql, /create or replace function agencies\.storage_object_allowed\(\s*p_object_name text,\s*p_permission text\)/i);
   assert.match(sql, /grant usage on schema agencies to authenticated/i);
   assert.match(sql, /admin\.has_permission\('agencies\.read'\)/i);
   assert.match(sql, /agencies\.has_secure_session\(\)/i);
@@ -331,7 +331,7 @@ test('Production migration replays against a Production-shaped PostgreSQL schema
         to_regprocedure('public.production_admin_agency_mutate(text,jsonb)') is not null as mutate_wrapper,
         to_regprocedure('public.production_admin_agency_relationship_mutate(text,text,jsonb)') is not null as relationship_wrapper,
         to_regprocedure('public.production_admin_agency_register_document(jsonb)') is not null as document_wrapper,
-        has_schema_privilege('authenticated','agencies','usage') as direct_schema_access,
+        has_schema_privilege('authenticated','agencies','usage') as storage_helper_schema_usage,
         has_table_privilege('authenticated','agencies.agencies','select') as direct_table_access,
         has_function_privilege('authenticated','agencies.has_agency_permission(uuid,text)','execute') as helper_execute,
         has_function_privilege('authenticated','public.production_admin_agency_directory(jsonb)','execute') as public_wrapper_execute,
@@ -346,7 +346,7 @@ test('Production migration replays against a Production-shaped PostgreSQL schema
     assert.equal(row.mutate_wrapper, true);
     assert.equal(row.relationship_wrapper, true);
     assert.equal(row.document_wrapper, true);
-    assert.equal(row.direct_schema_access, false);
+    assert.equal(row.storage_helper_schema_usage, true);
     assert.equal(row.direct_table_access, false);
     assert.equal(row.helper_execute, false);
     assert.equal(row.public_wrapper_execute, true);
