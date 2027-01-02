@@ -143,19 +143,25 @@ async function productionFixture() {
       revoke_reason text,
       reason text
     );
-    create function admin.is_active_admin() returns boolean language sql stable as $$
+    create table admin.admin_session_registry(
+      session_id uuid primary key,
+      auth_user_id uuid not null,
+      aal_at_issue text,
+      revoked_at timestamptz
+    );
+    create function admin.is_active_admin() returns boolean language sql stable as $
       select exists(select 1 from admin.admin_profiles where auth_user_id=auth.uid() and status='active')
     $$;
     create function admin.has_aal2() returns boolean language sql stable as $$
       select coalesce(auth.jwt()->>'aal','aal1')='aal2'
     $$;
-    create function admin.session_is_current() returns boolean language sql stable as $$
+    create function admin.session_is_current() returns boolean language sql stable as $
       select exists(
-        select 1 from auth.sessions s
-        where s.id=(auth.jwt()->>'session_id')::uuid
-          and s.user_id=auth.uid() and s.aal='aal2' and s.not_after>now()
+        select 1 from admin.admin_session_registry s
+        where s.session_id=(auth.jwt()->>'session_id')::uuid
+          and s.auth_user_id=auth.uid() and s.revoked_at is null
       )
-    $$;
+    $;
     create function admin.has_verified_totp_factor() returns boolean language sql stable as $$
       select exists(select 1 from auth.mfa_factors where user_id=auth.uid() and factor_type='totp' and status='verified')
     $$;
@@ -199,6 +205,8 @@ async function productionFixture() {
       ('super_admin','Super Admin'),('admin','Admin'),('moderator','Moderator'),
       ('support','Support'),('auditor','Auditor');
     insert into admin.admin_profiles(auth_user_id,status) values ('${actor}','active');
+    insert into admin.admin_session_registry(session_id,auth_user_id,aal_at_issue)
+    values ('${actorSession}','${actor}','aal2');
     insert into admin.admin_role_assignments(auth_user_id,role_key) values ('${actor}','super_admin');
   `);
   await db.exec(sql);
@@ -278,6 +286,15 @@ test('Production migration replays against a Production-shaped PostgreSQL schema
     assert.deepEqual(details.rows[0].value.brands, []);
     assert.deepEqual(details.rows[0].value.creators, []);
     assert.deepEqual(details.rows[0].value.campaigns, []);
+
+    await db.query(
+      'update admin.admin_session_registry set revoked_at=now() where session_id=$1',
+      [actorSession]
+    );
+    const revokedSession = await db.query(
+      'select public.production_admin_agency_session_authorized() as allowed'
+    );
+    assert.equal(revokedSession.rows[0].allowed, false);
   } finally {
     await db.close();
   }
