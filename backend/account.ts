@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { hashPassword, verifyLoginPassword, verifyPassword } from "@/backend/auth";
 import { db } from "@/backend/db";
 import { localPasswordPolicyProblem } from "@/backend/password-policy";
@@ -162,7 +162,12 @@ export async function changeUserPrimaryRole(userId: string, role: UserRole): Pro
           createdAt: now,
           updatedAt: now,
         })
-        .onConflictDoNothing({ target: creators.userId })
+        // Match Production's partial unique index exactly. PostgreSQL needs
+        // the index predicate in the conflict target to infer this index.
+        .onConflictDoNothing({
+          target: creators.userId,
+          where: sql`${creators.userId} is not null`,
+        })
         .returning({ id: creators.id });
       if (creator) {
         await recordAuditEvent(tx, {
