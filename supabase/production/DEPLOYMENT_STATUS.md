@@ -29,3 +29,16 @@
 - Invitation link origin defaults safely to the Vercel deployment hostname for Preview and local development; Production uses its explicitly configured `APP_URL`.
 
 - The Storage authorization predicate lives in the non-exposed `agencies` schema; only authenticated Storage requests receive schema usage and execute permission. This avoids adding a separate public RPC endpoint for a Storage policy helper.
+
+
+## Migration-history reconciliation (verified 2027-01-02)
+
+The earlier Agency Management candidate wording above is superseded by the live Production migration history. Read-only inspection of `dqhxgwzjwzvpqiilteld` confirmed these records are applied:
+
+- `20270102072547 production_agency_management_0004`
+- `20270102081010 production_agency_session_null_not_after`
+- `20270102143909 production_application_creator_trigger_search_path_0005`
+
+The Production migration stream is restored under `supabase/migrations/` from SQL statements stored in Production's own `supabase_migrations.schema_migrations` table. The separate 37-entry Preview history is stored under `supabase/preview/supabase/migrations/`; Preview-only SQL is not part of the Production stream.
+
+The two historical Production role-credential steps were sanitized for source control: no actual database password is present in the restored files. The role is created as `NOLOGIN` until the operator configures its login credential through a secret-managed process. This source-history repair does not change either hosted database; all 22 Production and 37 Preview migration records were read only.
