@@ -171,7 +171,7 @@ export async function requireAdminPermission(
   });
 
   // Agency routes use this branch instead of platform RBAC. The database
-  // predicate checks AAL2, a verified TOTP and the current Auth session;
+  // predicate checks AAL2, a verified TOTP and the current registered admin session;
   // tenant membership or an explicit platform permission is still required by
   // the subsequent agency RPC.
   if (options.sessionOnly) {
