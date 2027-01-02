@@ -247,7 +247,7 @@ async function productionFixture() {
         where s.session_id=(auth.jwt()->>'session_id')::uuid
           and s.auth_user_id=auth.uid() and s.revoked_at is null
       )
-    $;
+    $$;
     create function admin.has_verified_totp_factor() returns boolean language sql stable as $$
       select exists(select 1 from auth.mfa_factors where user_id=auth.uid() and factor_type='totp' and status='verified')
     $$;
