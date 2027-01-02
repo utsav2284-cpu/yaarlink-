@@ -235,13 +235,13 @@ async function productionFixture() {
       aal_at_issue text,
       revoked_at timestamptz
     );
-    create function admin.is_active_admin() returns boolean language sql stable as $
+    create function admin.is_active_admin() returns boolean language sql stable as $$
       select exists(select 1 from admin.admin_profiles where auth_user_id=auth.uid() and status='active')
     $$;
     create function admin.has_aal2() returns boolean language sql stable as $$
       select coalesce(auth.jwt()->>'aal','aal1')='aal2'
     $$;
-    create function admin.session_is_current() returns boolean language sql stable as $
+    create function admin.session_is_current() returns boolean language sql stable as $$
       select exists(
         select 1 from admin.admin_session_registry s
         where s.session_id=(auth.jwt()->>'session_id')::uuid
