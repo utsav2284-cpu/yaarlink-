@@ -273,8 +273,10 @@ function normalizeMutation(value: unknown): RecordValue & { id: string } {
     "status", "expires_at", "delivery", "role", "new_owner_user_id", "updated_keys", "assigned_count",
     "removed", "already_member", "membership_status", "membership_id", "document_type",
   ], ["updated_keys"]);
-  if (!normalized || typeof normalized.id !== "string" || normalized.id.length === 0) invalidResponse("agency_mutation_failed");
-  return normalized;
+  if (!normalized || typeof normalized.id !== "string" || normalized.id.length === 0) {
+    invalidResponse("agency_mutation_failed");
+  }
+  return { ...normalized, id: normalized.id as string };
 }
 
 const defaultAgencyInvitationDependencies: AgencyInvitationDependencies = {
