@@ -132,7 +132,7 @@ test('Production agency browser access is limited to narrow authenticated public
   assert.match(sql, /revoke all on function public\.production_admin_agency_session_authorized[\s\S]*?from public,anon,authenticated,service_role/i);
   assert.match(sql, /grant execute on function public\.production_admin_agency_session_authorized[\s\S]*?to authenticated/i);
   assert.match(sql, /security definer set search_path=''/i);
-  assert.match(sql, /create or replace function agencies\.storage_object_allowed\(\s*p_object_name text,\s*p_permission text\)/i);
+  assert.match(sql, /create or replace function agencies\.storage_object_allowed\(\s*p_object_name text,\s*p_permission text\s*\)/i);
   assert.match(sql, /grant usage on schema agencies to authenticated/i);
   assert.match(sql, /admin\.has_permission\('agencies\.read'\)/i);
   assert.match(sql, /agencies\.has_secure_session\(\)/i);
