@@ -57,6 +57,7 @@ const RPCS = {
   claim_invited_first_owner: "production_admin_claim_owner",
   marketplace_review_queue: "production_admin_review_queue",
   marketplace_review_decision: "production_admin_review_decision",
+  agency_accept_invitation: "production_admin_agency_accept_invitation",
 } as const;
 export function adminRpc(name: keyof typeof RPCS, args?: Record<string, unknown>) {
   const { production } = currentAdminConfig();
