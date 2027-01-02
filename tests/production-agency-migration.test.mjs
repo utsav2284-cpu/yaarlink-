@@ -126,13 +126,14 @@ test('Production agency browser access is limited to narrow authenticated public
     'production_admin_agency_relationship_mutate',
     'production_admin_agency_accept_invitation',
     'production_admin_agency_register_document',
-    'production_admin_agency_storage_allowed',
   ]) {
     assert.match(sql, new RegExp(`create or replace function public\\.${fn}\\b`, 'i'), `missing ${fn}`);
   }
   assert.match(sql, /revoke all on function public\.production_admin_agency_session_authorized[\s\S]*?from public,anon,authenticated,service_role/i);
   assert.match(sql, /grant execute on function public\.production_admin_agency_session_authorized[\s\S]*?to authenticated/i);
   assert.match(sql, /security definer set search_path=''/i);
+  assert.match(sql, /create or replace function agencies\.storage_object_allowed\(p_object_name text, p_permission text\)/i);
+  assert.match(sql, /grant usage on schema agencies to authenticated/i);
   assert.match(sql, /admin\.has_permission\('agencies\.read'\)/i);
   assert.match(sql, /agencies\.has_secure_session\(\)/i);
   assert.match(sql, /production_auth_sessions_schema_required/);
@@ -152,6 +153,8 @@ test('agency tenant tables are deny-by-default and verification evidence stays i
   assert.match(sql, /agency\.documents\.write/);
   assert.match(sql, /agency\.documents\.read/);
   assert.match(sql, /agency\.documents\.cleanup/);
+  assert.match(sql, /agencies\.storage_object_allowed\(name,'agency\.documents\.read'\)/i);
+  assert.doesNotMatch(sql, /create or replace function public\.[a-z_]*agency_storage_allowed/i);
 });
 
 async function productionFixture() {
