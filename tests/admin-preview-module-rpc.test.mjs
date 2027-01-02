@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-const migration = await readFile('supabase/migrations/202612240001_admin_preview_module_rpc.sql', 'utf8');
-const auditRedactionMigration = await readFile('supabase/migrations/202612240002_admin_preview_audit_redaction.sql', 'utf8');
-const securityReadOnlyMigration = await readFile('supabase/migrations/202612240003_admin_preview_security_read_only.sql', 'utf8');
-const directoryCapabilitiesMigration = await readFile('supabase/migrations/202612240004_admin_preview_directory_capabilities.sql', 'utf8');
+const migration = await readFile('supabase/preview/supabase/migrations/20261231162537_20261224_admin_preview_module_rpc.sql', 'utf8');
+const auditRedactionMigration = await readFile('supabase/preview/supabase/migrations/20261231163117_20261224_admin_preview_audit_redaction.sql', 'utf8');
+const securityReadOnlyMigration = await readFile('supabase/preview/supabase/migrations/20270101041103_20261224_admin_preview_security_read_only.sql', 'utf8');
+const directoryCapabilitiesMigration = await readFile('supabase/preview/supabase/migrations/20270101042950_20261224_admin_preview_directory_capabilities.sql', 'utf8');
 const actor = '11111111-1111-4111-8111-111111111111';
 const target = '22222222-2222-4222-8222-222222222222';
 const session = '33333333-3333-4333-8333-333333333333';
@@ -149,7 +149,7 @@ test('Preview module RPC draft replays with synthetic auth, RBAC, audit, and cap
 test('mediated marketplace RPCs never fall back to synthetic preview rows', async () => {
   const db = await syntheticDatabase();
   try {
-    await db.exec(await readFile('supabase/migrations/202611060011_admin_preview_marketplace_review.sql', 'utf8'));
+    await db.exec(await readFile('supabase/preview/supabase/migrations/20261106055237_admin_preview_marketplace_review_bridge.sql', 'utf8'));
     await db.exec(`
       insert into preview.preview_creators(id) values ('11111111-1111-4111-8111-111111111111');
       insert into preview.preview_campaigns(id) values ('66666666-6666-4111-8111-111111111111');
