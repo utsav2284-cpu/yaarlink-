@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
+import { sql } from "drizzle-orm";
 import { pgTable, uuid } from "drizzle-orm/pg-core";
 
 // Mirrors the Production creators uniqueness rule. PostgreSQL cannot infer a
@@ -60,15 +61,18 @@ test("creator profile creation tolerates an existing user row with the Productio
       },
     );
 
-    // The production fix omits the target, allowing PostgreSQL to handle any
-    // unique conflict, including the partial one.
+    // The fixed implementation repeats the partial-index predicate so
+    // PostgreSQL can infer the intended unique index precisely.
     const inserted = await db
       .insert(creators)
       .values({
         id: "44444444-4444-4444-8444-444444444444",
         userId,
       })
-      .onConflictDoNothing()
+      .onConflictDoNothing({
+        target: creators.userId,
+        where: sql`${creators.userId} is not null`,
+      })
       .returning({ id: creators.id });
 
     assert.deepEqual(inserted, []);
