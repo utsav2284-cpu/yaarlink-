@@ -162,7 +162,11 @@ export async function changeUserPrimaryRole(userId: string, role: UserRole): Pro
           createdAt: now,
           updatedAt: now,
         })
-        .onConflictDoNothing({ target: creators.userId })
+        // Production uses a partial unique index on user_id. Naming only the
+        // column as the ON CONFLICT target omits that index predicate and
+        // PostgreSQL rejects the statement with 42P10. A targetless DO NOTHING
+        // keeps profile creation idempotent against the existing unique index.
+        .onConflictDoNothing()
         .returning({ id: creators.id });
       if (creator) {
         await recordAuditEvent(tx, {
