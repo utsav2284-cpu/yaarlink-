@@ -148,8 +148,10 @@ test('agency tenant tables are deny-by-default and verification evidence stays i
   assert.match(sql, /agency_storage_policy_already_exists/);
   assert.match(sql, /create policy agency_verification_objects_upload[\s\S]*?for insert to authenticated/i);
   assert.match(sql, /create policy agency_verification_objects_read[\s\S]*?for select to authenticated/i);
+  assert.match(sql, /create policy agency_verification_objects_delete[\s\S]*?for delete to authenticated/i);
   assert.match(sql, /agency\.documents\.write/);
   assert.match(sql, /agency\.documents\.read/);
+  assert.match(sql, /agency\.documents\.cleanup/);
 });
 
 async function productionFixture() {
