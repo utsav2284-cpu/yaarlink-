@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { AdminModuleId } from "@/shared/admin-modules";
+import { adminSupabase } from "@/lib/admin-supabase";
 import { adminApi } from "./admin-api";
 import {
   ConfirmationDialog,
@@ -161,7 +162,10 @@ export function AgencyManagementView({ payload, filters, loading, busy, onFilter
   const [removeMember, setRemoveMember] = useState<AdminRow | null>(null);
   const [relationshipReason, setRelationshipReason] = useState("");
   const [documentType, setDocumentType] = useState("registration");
-  const [documentPath, setDocumentPath] = useState("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentTransferBusy, setDocumentTransferBusy] = useState(false);
+  const [openingDocumentPath, setOpeningDocumentPath] = useState("");
+  const documentInputRef = useRef<HTMLInputElement>(null);
 
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true); setDetailError("");
@@ -218,6 +222,78 @@ export function AgencyManagementView({ payload, filters, loading, busy, onFilter
   const saveRelationship = (input: Record<string, unknown>) => { void run({ action: "relationship", ...input }); };
   const saveSettings = (settingsPayload: Record<string, unknown>) => { void run({ action: "update_settings", payload: settingsPayload }); };
 
+  const uploadAgencyDocument = async () => {
+    if (!documentFile || !agencyId || documentTransferBusy || working) return;
+    const allowedTypes = new Set(["application/pdf", "image/png", "image/jpeg"]);
+    if (!allowedTypes.has(documentFile.type)) {
+      setError("Choose a PDF, PNG or JPEG file.");
+      return;
+    }
+    if (documentFile.size <= 0 || documentFile.size > 10 * 1024 * 1024) {
+      setError("The document must be between 1 byte and 10 MB.");
+      return;
+    }
+    const extension = documentFile.type === "application/pdf" ? "pdf" : documentFile.type === "image/png" ? "png" : "jpg";
+    const objectPath = `${agencyId}/${crypto.randomUUID()}.${extension}`;
+    setDocumentTransferBusy(true);
+    setMessage("");
+    setError("");
+    let uploaded = false;
+    try {
+      const { error: uploadError } = await adminSupabase()
+        .storage.from("agency-verification")
+        .upload(objectPath, documentFile, {
+          cacheControl: "3600",
+          contentType: documentFile.type,
+          upsert: false,
+        });
+      if (uploadError) throw new Error("The private document upload failed. Check your secure session and document permissions.");
+      uploaded = true;
+      const result = await run({
+        action: "register_document",
+        payload: { agencyId, documentType, objectPath },
+      });
+      if (!result) {
+        const { error: cleanupError } = await adminSupabase().storage.from("agency-verification").remove([objectPath]);
+        if (cleanupError) {
+          setError("The file uploaded, but its metadata could not be saved and automatic cleanup failed. Contact an administrator with the agency ID.");
+        }
+        return;
+      }
+      setDocumentFile(null);
+      if (documentInputRef.current) documentInputRef.current.value = "";
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The private document could not be uploaded.");
+      if (uploaded) {
+        try {
+          const { error: cleanupError } = await adminSupabase().storage.from("agency-verification").remove([objectPath]);
+          if (cleanupError) setError("The file uploaded, but registration failed and automatic cleanup failed. Contact an administrator with the agency ID.");
+        } catch {
+          setError("The file uploaded, but registration failed and automatic cleanup could not be completed. Contact an administrator with the agency ID.");
+        }
+      }
+    } finally {
+      setDocumentTransferBusy(false);
+    }
+  };
+
+  const openAgencyDocument = async (objectPath: string) => {
+    if (!objectPath || openingDocumentPath) return;
+    setOpeningDocumentPath(objectPath);
+    setError("");
+    try {
+      const { data: signed, error: signedError } = await adminSupabase()
+        .storage.from("agency-verification")
+        .createSignedUrl(objectPath, 60);
+      if (signedError || !signed?.signedUrl) throw new Error("You do not have permission to open this private document, or the file is unavailable.");
+      window.location.assign(signed.signedUrl);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The private document could not be opened.");
+    } finally {
+      setOpeningDocumentPath("");
+    }
+  };
+
   const directoryColumns: Column[] = [
     { key: "agency_name", label: "Agency" }, { key: "slug", label: "Slug" },
     { key: "account_status", label: "Account", render: (row) => <StatusBadge status={textValue(row, "account_status") || "unknown"} /> },
@@ -265,16 +341,16 @@ export function AgencyManagementView({ payload, filters, loading, busy, onFilter
           {booleanValue(capabilities.ownership_transfer) && <SectionCard title="Transfer ownership" description="The new owner must already be an active member. This never changes platform roles."><div className={styles.agencyInlineForm}><input aria-label="New owner Auth user UUID" value={newOwner} onChange={(event) => setNewOwner(event.target.value)} placeholder="Active member Auth user UUID" /><button type="button" className={styles.buttonPrimary} disabled={working || !newOwner.trim()} onClick={() => { void run({ action: "transfer_ownership", payload: { agencyId, newOwnerUserId: newOwner } }).then((result) => { if (result) setNewOwner(""); }); }}>Transfer ownership</button></div></SectionCard>}
         </div>}
         {activeTab === "team" && <div className={styles.agencyDetailBody}>{!booleanValue(data.members_supported) ? <PermissionEmpty label="Team and invitations" /> : <>
-          {booleanValue(capabilities.members_manage) && <SectionCard title="Invite a team member" description="Identity-bound invitations require an existing confirmed Auth email. Email token delivery is not connected; no raw token is shown."><div className={styles.agencyInlineForm}><input type="email" aria-label="Invitee email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="member@example.com" /><select aria-label="Agency role" value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}>{roles.filter((role) => textValue(role, "key") !== "owner").map((role) => <option key={textValue(role, "key")} value={textValue(role, "key")}>{textValue(role, "name")}</option>)}</select><button type="button" className={styles.buttonPrimary} disabled={working || !inviteEmail.trim()} onClick={() => { void run({ action: "invite", payload: { agencyId, email: inviteEmail, role: inviteRole } }).then((result) => { if (result) setInviteEmail(""); }); }}>Create invitation</button></div></SectionCard>}
+          {booleanValue(capabilities.members_manage) && <SectionCard title="Invite a team member" description="Send a one-time invitation link to an existing, confirmed YaarLink Admin account. The recipient must sign in with this email and complete authenticator MFA; public Admin registration remains disabled."><div className={styles.agencyInlineForm}><input type="email" aria-label="Invitee email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="member@example.com" /><select aria-label="Agency role" value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}>{roles.filter((role) => textValue(role, "key") !== "owner").map((role) => <option key={textValue(role, "key")} value={textValue(role, "key")}>{textValue(role, "name")}</option>)}</select><button type="button" className={styles.buttonPrimary} disabled={working || !inviteEmail.trim()} onClick={() => { void run({ action: "invite", payload: { agencyId, email: inviteEmail, role: inviteRole } }).then((result) => { if (result) setInviteEmail(""); }); }}>Create & send invitation</button></div></SectionCard>}
           <SectionCard title="Members" description={`${members.length} returned member rows`}><DataTable items={members} columns={[{ key: "member_name", label: "Member" }, { key: "member_email", label: "Email" }, { key: "agency_role", label: "Role" }, { key: "membership_status", label: "Status", render: (row) => <StatusBadge status={textValue(row, "membership_status") || "unknown"} /> }]} /></SectionCard>
           {booleanValue(capabilities.members_manage) && <SectionCard title="Member controls" description="Each row acts on its own member. Agency ownership must be transferred separately."><DataTable items={members} columns={[
             { key: "member_name", label: "Member" },
             { key: "agency_role", label: "Role / action", render: (member) => <div className={styles.agencyRowActions}><select key={`${textValue(member, "id")}:${textValue(member, "agency_role")}`} aria-label={`Role for ${textValue(member, "member_name") || textValue(member, "member_email") || textValue(member, "id")}`} disabled={working || textValue(member, "agency_role") === "owner"} defaultValue={textValue(member, "agency_role")} onChange={(event) => { void run({ action: "change_member_role", payload: { agencyId, memberId: textValue(member, "id"), role: event.target.value } }); }}>{textValue(member, "agency_role") === "owner" && <option value="owner">Agency owner</option>}{roles.filter((role) => textValue(role, "key") !== "owner").map((role) => <option key={textValue(role, "key")} value={textValue(role, "key")}>{textValue(role, "name")}</option>)}</select><button type="button" className={styles.buttonDanger} disabled={working || textValue(member, "agency_role") === "owner" || textValue(member, "membership_status") !== "active"} onClick={() => setRemoveMember(member)}>Remove</button></div> },
           ]} /></SectionCard>}
-          <SectionCard title="Invitations" description="Token hashes and raw tokens are never returned."><DataTable items={invitations} columns={[{ key: "email", label: "Email" }, { key: "agency_role", label: "Role" }, { key: "status", label: "Status", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "expires_at", label: "Expires" }]} />{booleanValue(capabilities.members_manage) && invitations.length > 0 && <div className={styles.reviewActions}>{invitations.map((invitation) => <span key={textValue(invitation, "id")}><button type="button" className={styles.buttonSecondary} onClick={() => { void run({ action: "resend_invitation", payload: { agencyId, invitationId: textValue(invitation, "id") } }); }}>Refresh expiry</button><button type="button" className={styles.buttonDanger} onClick={() => { void run({ action: "revoke_invitation", payload: { agencyId, invitationId: textValue(invitation, "id") } }); }}>Revoke</button></span>)}</div>}</SectionCard>
+          <SectionCard title="Invitations" description="Token hashes and raw tokens are never returned."><DataTable items={invitations} columns={[{ key: "email", label: "Email" }, { key: "agency_role", label: "Role" }, { key: "status", label: "Status", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "expires_at", label: "Expires" }]} />{booleanValue(capabilities.members_manage) && invitations.length > 0 && <div className={styles.reviewActions}>{invitations.map((invitation) => <span key={textValue(invitation, "id")}><button type="button" className={styles.buttonSecondary} disabled={working || !["pending", "expired"].includes(textValue(invitation, "status"))} onClick={() => { void run({ action: "resend_invitation", payload: { agencyId, invitationId: textValue(invitation, "id") } }); }}>Resend invitation</button><button type="button" className={styles.buttonDanger} onClick={() => { void run({ action: "revoke_invitation", payload: { agencyId, invitationId: textValue(invitation, "id") } }); }}>Revoke</button></span>)}</div>}</SectionCard>
         </>}</div>}
         {activeTab === "relationships" && <div className={styles.agencyDetailBody}>{!booleanValue(data.relationships_supported) ? <PermissionEmpty label="Relationships" /> : <>
-          {booleanValue(capabilities.relationships_manage) && <SectionCard title="Add an explicit relationship" description="Enter an existing Preview brand, creator or campaign UUID. Existing records are not automatically associated."><RelationshipForm agencyId={agencyId} onSave={saveRelationship} busy={working || busy} /></SectionCard>}
+          {booleanValue(capabilities.relationships_manage) && <SectionCard title="Add an explicit relationship" description="Enter an existing marketplace record UUID. Existing records are not automatically associated."><RelationshipForm agencyId={agencyId} onSave={saveRelationship} busy={working || busy} /></SectionCard>}
           <SectionCard title="Brands" description={`${brands.length} returned relationships`}><DataTable items={brands} columns={[{ key: "brand_name", label: "Brand" }, { key: "status", label: "Relationship", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "start_date", label: "Start" }, { key: "end_date", label: "End" }]} /></SectionCard>
           <SectionCard title="Creators" description={`${creators.length} returned relationships`}><DataTable items={creators} columns={[
             { key: "creator_name", label: "Creator" },
@@ -301,7 +377,7 @@ export function AgencyManagementView({ payload, filters, loading, busy, onFilter
         {activeTab === "verification" && <div className={styles.agencyDetailBody}>{!booleanValue(data.verification_supported) ? <PermissionEmpty label="Verification review history" /> : <SectionCard title="Verification history" description="Internal notes and checklists are visible only to authorized platform reviewers."><DataTable items={reviews} columns={[{ key: "status", label: "Decision", render: (row) => <StatusBadge status={textValue(row, "status") || "unknown"} /> }, { key: "reason", label: "Reason" }, { key: "reviewed_at", label: "Reviewed" }]} /></SectionCard>}{booleanValue(capabilities.verify) && <SectionCard title="Record a verification decision" description="Verification is a platform-admin capability, never an agency-owner capability."><div className={styles.agencyFormGrid}><label><span>Decision</span><select value={reviewDecision} onChange={(event) => setReviewDecision(event.target.value)}>{["pending", "under_review", "verified", "rejected"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label><label><span>Reason {reviewDecision === "rejected" ? "*" : "(optional)"}</span><textarea value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} /></label><label className={styles.agencyFormWide}><span>Internal notes</span><textarea value={reviewNotes} onChange={(event) => setReviewNotes(event.target.value)} /></label><div className={styles.reviewActions}><button type="button" className={styles.buttonPrimary} disabled={working || (reviewDecision === "rejected" && !reviewReason.trim())} onClick={() => { void run({ action: "review", payload: { agencyId, decision: reviewDecision, reason: reviewReason || null, internalNotes: reviewNotes || null } }).then((result) => { if (result) { setReviewReason(""); setReviewNotes(""); } }); }}>Save decision</button></div></div></SectionCard>}</div>}
         {activeTab === "activity" && <div className={styles.agencyDetailBody}>{!booleanValue(data.audit_supported) ? <PermissionEmpty label="Activity and audit" /> : <><SectionCard title="Agency activity" description="Append-only operational events; metadata is not exposed."><DataTable items={activity} columns={[{ key: "created_at", label: "When" }, { key: "action", label: "Action" }, { key: "entity_type", label: "Entity" }, { key: "actor_user_id", label: "Actor" }]} /></SectionCard><SectionCard title="Append-only audit" description="Privacy-safe audit metadata and outcomes; hashes and payloads are not returned."><DataTable items={audit} columns={[{ key: "occurred_at", label: "When" }, { key: "action", label: "Action" }, { key: "resource_type", label: "Resource" }, { key: "outcome", label: "Outcome", render: (row) => <StatusBadge status={textValue(row, "outcome") || "unknown"} /> }]} /></SectionCard></>}</div>}
         {activeTab === "settings" && <div className={styles.agencyDetailBody}>{!booleanValue(data.settings_supported) ? <PermissionEmpty label="Agency settings" /> : <SectionCard title="Agency settings" description="Saved non-secret preferences only; blank values remove a setting."><SettingsForm key={JSON.stringify(settings)} settings={settings} agencyId={agencyId} onSave={saveSettings} busy={working || busy} /></SectionCard>}</div>}
-        {activeTab === "documents" && <div className={styles.agencyDetailBody}>{!booleanValue(data.documents_supported) ? <PermissionEmpty label="Private documents" /> : <><SectionCard title="Private document metadata" description="No document contents, tax data or public URLs are returned."><DataTable items={documents} columns={[{ key: "document_type", label: "Type" }, { key: "object_path", label: "Private object key" }, { key: "created_at", label: "Registered" }]} /></SectionCard>{booleanValue(capabilities.documents_manage) && <SectionCard title="Register an existing private object" description="This form does not upload a file. The object must already be owned by the caller in the private agency-verification bucket."><div className={styles.agencyFormGrid}><label><span>Document type</span><select value={documentType} onChange={(event) => setDocumentType(event.target.value)}>{["registration", "gst", "pan", "trade_license", "tax_certificate", "identity", "ownership_proof", "other"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label><label><span>Object key *</span><input value={documentPath} onChange={(event) => setDocumentPath(event.target.value)} placeholder={`${agencyId}/document.pdf`} /><small>No public link is created.</small></label><div className={styles.reviewActions}><button type="button" className={styles.buttonPrimary} disabled={working || !documentPath.trim()} onClick={() => { void run({ action: "register_document", payload: { agencyId, documentType, objectPath: documentPath } }).then((result) => { if (result) setDocumentPath(""); }); }}>Register metadata</button></div></div></SectionCard>}</>}</div>}
+        {activeTab === "documents" && <div className={styles.agencyDetailBody}>{!booleanValue(data.documents_supported) ? <PermissionEmpty label="Private documents" /> : <><SectionCard title="Private verification documents" description="Files stay in a private Storage bucket. Access links are short-lived and are created only after the database rechecks your agency permissions and MFA session."><DataTable items={documents} columns={[{ key: "document_type", label: "Type" }, { key: "object_path", label: "Stored file" }, { key: "created_at", label: "Uploaded" }, { key: "access", label: "Access", render: (document) => booleanValue(capabilities.documents_read) ? <button type="button" className={styles.buttonSecondary} disabled={openingDocumentPath === textValue(document, "object_path")} onClick={() => { void openAgencyDocument(textValue(document, "object_path")); }}>{openingDocumentPath === textValue(document, "object_path") ? "Opening…" : "Open securely"}</button> : "Not authorized" }]} /></SectionCard>{booleanValue(capabilities.documents_manage) && <SectionCard title="Upload a verification document" description="PDF, PNG or JPEG only · maximum 10 MB. The file is uploaded privately and its metadata is registered against this agency."><div className={styles.agencyFormGrid}><label><span>Document type</span><select value={documentType} onChange={(event) => setDocumentType(event.target.value)}>{["registration", "gst", "pan", "trade_license", "tax_certificate", "identity", "ownership_proof", "other"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></label><label><span>Choose file *</span><input ref={documentInputRef} type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)} /><small>{documentFile ? `${documentFile.name} · ${(documentFile.size / 1024 / 1024).toFixed(2)} MB` : "Nothing is uploaded until you select a file and choose Upload document."}</small></label><div className={styles.reviewActions}><button type="button" className={styles.buttonPrimary} disabled={working || documentTransferBusy || !documentFile} onClick={() => { void uploadAgencyDocument(); }}>{documentTransferBusy ? "Uploading…" : "Upload document"}</button></div></div></SectionCard>}</>}</div>}
       </> : <EmptyState title="Agency details are unavailable" description="The detail response did not contain an authorized agency profile." />}
     </DetailDrawer>
 
