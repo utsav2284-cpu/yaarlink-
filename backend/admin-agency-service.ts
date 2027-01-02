@@ -122,6 +122,9 @@ function throwRpcError(error: unknown, fallback = "agency_rpc_failed"): never {
   if (message.includes("invitation_requires_aal2_mfa")) {
     throw new AdminApiError(403, "aal2_required", "Two-factor authentication is required to accept an agency invitation.");
   }
+  if (message.includes("invitee_auth_user_required")) {
+    throw new AdminApiError(409, "invitee_auth_user_required", "This email does not have an existing YaarLink Admin account. The invitee must activate a confirmed Admin account before you can invite them to an agency.");
+  }
   if (message.includes("invitee_email_unverified") || /invitation_(?:identity|user|email)_mismatch/.test(message)) {
     throw new AdminApiError(403, "admin_permission_denied", "The invitation identity or confirmed email does not match this session.");
   }
@@ -280,7 +283,7 @@ const defaultAgencyInvitationDependencies: AgencyInvitationDependencies = {
   sendInvitationEmail: sendAgencyInvitationEmail,
 };
 
-function agencyInvitationUrl(appUrl: string, invitationId: string, token: string): string {
+function agencyInvitationOrigin(appUrl: string): string {
   let origin: URL;
   try {
     origin = new URL(appUrl);
@@ -290,7 +293,11 @@ function agencyInvitationUrl(appUrl: string, invitationId: string, token: string
   if (origin.protocol !== "https:" && origin.hostname !== "localhost" && origin.hostname !== "127.0.0.1") {
     throw new AdminApiError(503, "agency_invitation_url_not_configured", "Agency invitation email requires a secure application URL.");
   }
-  const link = new URL(`/admin/agency-invitation?id=${encodeURIComponent(invitationId)}`, origin.origin);
+  return origin.origin;
+}
+
+function agencyInvitationUrl(origin: string, invitationId: string, token: string): string {
+  const link = new URL(`/admin/agency-invitation?id=${encodeURIComponent(invitationId)}`, origin);
   // Keep the bearer token in the URL fragment so it is never sent in HTTP
   // requests, server logs, referrer headers, or analytics query strings.
   link.hash = new URLSearchParams({ token }).toString();
@@ -341,6 +348,9 @@ export async function mutateAgency(
   const shouldSendInvitation = input.action === "invite" || input.action === "resend_invitation";
   const delivery = shouldSendInvitation ? await invitationContext(context, input) : null;
   const dependencies = { ...defaultAgencyInvitationDependencies, ...invitationDependencies };
+  // Validate the public URL before committing the invitation. A bad APP_URL
+  // must not create an unusable pending invitation.
+  const invitationOrigin = delivery ? agencyInvitationOrigin(dependencies.appUrl()) : "";
   let payload = input.payload;
   let invitationToken = "";
   if (delivery) {
@@ -364,7 +374,7 @@ export async function mutateAgency(
       to: delivery.to,
       agencyName: delivery.agencyName,
       role: delivery.role,
-      invitationUrl: agencyInvitationUrl(dependencies.appUrl(), normalized.id, invitationToken),
+      invitationUrl: agencyInvitationUrl(invitationOrigin, normalized.id, invitationToken),
     });
     return { ...normalized, delivery: "sent" };
   } catch {
