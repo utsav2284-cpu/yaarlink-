@@ -45,7 +45,19 @@ test("creator profile creation tolerates an existing user row with the Productio
           userId,
         })
         .onConflictDoNothing({ target: creators.userId }),
-      (error) => error?.code === "42P10",
+      (error) => {
+        // Drizzle wraps driver errors in a query error; walk the cause chain
+        // to assert the underlying PostgreSQL SQLSTATE without relying on the
+        // wrapper's message formatting.
+        const seen = new Set();
+        let current = error;
+        while (current && typeof current === "object" && !seen.has(current)) {
+          if (current.code === "42P10") return true;
+          seen.add(current);
+          current = current.cause;
+        }
+        return false;
+      },
     );
 
     // The production fix omits the target, allowing PostgreSQL to handle any
