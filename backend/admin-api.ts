@@ -175,11 +175,8 @@ export async function requireAdminPermission(
   // tenant membership or an explicit platform permission is still required by
   // the subsequent agency RPC.
   if (options.sessionOnly) {
-    if (production) {
-      throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency data or write was attempted.");
-    }
     try {
-      await assertAgencySessionRpc(client);
+      await assertAgencySessionRpc(client, production);
       return Object.freeze({ identity, client, token, production });
     } catch (error) {
       if (error instanceof AdminApiError) throw error;
@@ -237,9 +234,11 @@ export async function requireAdminPermission(
   return handleProbe(probe);
 }
 
-/** Execute the narrow session predicate in the isolated admin schema. */
-export async function assertAgencySessionRpc(client: AdminClient): Promise<void> {
-  const result = await client.schema("admin").rpc("agency_session_authorized");
+/** Execute the narrow session predicate through the environment's approved RPC surface. */
+export async function assertAgencySessionRpc(client: AdminClient, production = false): Promise<void> {
+  const result = production
+    ? await client.rpc("production_admin_agency_session_authorized")
+    : await client.schema("admin").rpc("agency_session_authorized");
   if (result.error) throw result.error;
   if (result.data !== true) {
     throw new AdminApiError(403, "admin_permission_denied", "A current AAL2 session with verified TOTP is required.");
