@@ -55,8 +55,8 @@ test('Production agency browser access is limited to narrow authenticated public
   assert.match(sql, /admin\.has_permission\('agencies\.read'\)/i);
   assert.match(sql, /agencies\.has_secure_session\(\)/i);
   assert.match(sql, /production_auth_sessions_schema_required/);
-  assert.match(sql, /from auth\\.sessions s/i);
-  assert.match(sql, /s\\.not_after > now\\(\\)/i);
+  assert.match(sql, /from auth\.sessions s/i);
+  assert.match(sql, /s\.not_after > now\(\)/i);
 });
 
 test('agency tenant tables are deny-by-default and verification evidence stays in private Storage', () => {
