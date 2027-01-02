@@ -90,3 +90,18 @@ test('Production migration history has no committed role password literals', asy
   assert.match(createRole, /CREATE ROLE yaarlink_app NOLOGIN/i);
   assert.doesNotMatch(rotateRole, /PASSWORD\s+'[^']+'/i);
 });
+
+test('offline Preview replay archive excludes historical synthetic creator and campaign seed inserts', async () => {
+  const seedMigrations = [
+    '20261105193246_admin_preview_views_bootstrap_modules_seed.sql',
+    '20261105195049_admin_preview_review_workflows.sql',
+  ];
+  for (const name of seedMigrations) {
+    const sql = await readFile(new URL(name, previewDir), 'utf8');
+    assert.doesNotMatch(
+      sql,
+      /insert\\s+into\\s+preview\\.(?:preview_creators|preview_brands|preview_users|preview_campaigns)\\b/i,
+      name
+    );
+  }
+});
