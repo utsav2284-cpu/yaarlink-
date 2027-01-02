@@ -22,13 +22,35 @@ do $$ begin
      or to_regprocedure('admin.session_is_current()') is null then
     raise exception 'production_admin_rbac_required';
   end if;
+  if to_regclass('admin.admin_roles') is null
+     or to_regclass('admin.admin_permissions') is null
+     or to_regclass('admin.role_permissions') is null
+     or to_regclass('admin.admin_role_assignments') is null then
+    raise exception 'production_admin_rbac_tables_required';
+  end if;
+  if (select count(*) from admin.admin_roles where key in ('super_admin','admin','moderator','support','auditor')) <> 5 then
+    raise exception 'production_admin_roles_incomplete';
+  end if;
   if to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null then
     raise exception 'production_storage_required';
   end if;
   if to_regclass('agencies.agencies') is not null then
     raise exception 'agency_schema_already_installed';
   end if;
-end $$;
+  if exists (select 1 from storage.buckets where id='agency-verification') then
+    raise exception 'agency_verification_bucket_already_exists';
+  end if;
+  if to_regprocedure('public.production_admin_agency_session_authorized()') is not null
+     or to_regprocedure('public.production_admin_agency_directory(jsonb)') is not null
+     or to_regprocedure('public.production_admin_agency_details(uuid)') is not null
+     or to_regprocedure('public.production_admin_agency_mutate(text,jsonb)') is not null
+     or to_regprocedure('public.production_admin_agency_relationship_mutate(text,text,jsonb)') is not null
+     or to_regprocedure('public.production_admin_agency_accept_invitation(uuid,bytea)') is not null
+     or to_regprocedure('public.production_admin_agency_register_document(jsonb)') is not null
+     or to_regprocedure('public.production_admin_agency_storage_allowed(text,text)') is not null then
+    raise exception 'production_agency_rpc_already_exists';
+  end if;
+end $;
 
 create schema if not exists agencies;
 create extension if not exists pgcrypto;
