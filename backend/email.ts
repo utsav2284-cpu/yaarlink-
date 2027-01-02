@@ -337,3 +337,50 @@ export async function sendAccountSecurityNoticeEmail({
       `,
   });
 }
+
+
+export async function sendAgencyInvitationEmail({
+  to,
+  agencyName,
+  role,
+  invitationUrl,
+}: {
+  to: string;
+  agencyName: string;
+  role: string;
+  invitationUrl: string;
+}) {
+  const safeAgencyName = escapeHtml(agencyName);
+  const safeRole = escapeHtml(role.replaceAll("_", " "));
+  const safeUrl = escapeHtml(invitationUrl);
+  await sendEmail({
+    to,
+    subject: `You're invited to join ${cleanSubject(agencyName)} on YaarLink`,
+    text: [
+      "You have been invited to join an agency on YaarLink.",
+      "",
+      `Agency: ${agencyName}`,
+      `Role: ${role.replaceAll("_", " ")}`,
+      "",
+      "Open the secure invitation link:",
+      invitationUrl,
+      "",
+      "This one-time invitation expires in 7 days. Sign in with the invited email address and complete two-factor authentication to accept.",
+      "If you were not expecting this invitation, you can ignore this email.",
+    ].join("\n"),
+    html: `
+      <div style="font-family:Arial,sans-serif;color:#1c1917;line-height:1.5;max-width:560px;margin:0 auto;padding:24px">
+        <h1 style="font-size:24px;margin:0 0 16px">You're invited to YaarLink</h1>
+        <p>You have been invited to join <strong>${safeAgencyName}</strong>.</p>
+        <p>Agency role: <strong>${safeRole}</strong></p>
+        <p style="margin:24px 0">
+          <a href="${safeUrl}" style="background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;display:inline-block">Accept invitation</a>
+        </p>
+        <p>This one-time invitation expires in 7 days. Sign in with the invited email address and complete two-factor authentication to accept.</p>
+        <p>If the button does not work, copy and paste this address into your browser:</p>
+        <p style="word-break:break-all"><a href="${safeUrl}">${safeUrl}</a></p>
+        <p style="color:#57534e">If you were not expecting this invitation, you can ignore this email.</p>
+      </div>
+    `,
+  });
+}
