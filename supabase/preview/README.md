@@ -9,4 +9,4 @@ This archive is for history, review, and recovery. No automatic Preview deployme
 
 ## Synthetic Preview seed handling
 
-The hosted Preview project's historical migration statements include a small synthetic business-data seed in version `20261105193246`. Its archived file keeps the schema/runtime DDL but removes those synthetic business inserts so local replay remains empty and does not manufacture sample creator or campaign records. The hosted Preview database's migration history was queried read-only and was not changed. The archive is not an automatic deployment source.
+The hosted Preview project's historical migration statements include synthetic business-data inserts in versions `20261105193246` and `20261105195049`. Their archived files keep the schema/runtime DDL but remove those synthetic inserts so local replay remains empty and does not manufacture sample creator or campaign records. The hosted Preview database's migration history was queried read-only and was not changed. The archive is not an automatic deployment source.
