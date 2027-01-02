@@ -35,7 +35,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'application_creator_trigger_missing_or_disabled';
   END IF;
-END
+END;
 $guard$;
 
 -- ALTER FUNCTION changes only the function-level configuration. The body,
@@ -55,5 +55,5 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'application_creator_function_search_path_verification_failed';
   END IF;
-END
+END;
 $verify$;
