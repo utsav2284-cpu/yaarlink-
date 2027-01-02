@@ -90,8 +90,9 @@ function splitSqlStatements(input) {
   return statements;
 }
 
-test('Production agency migration is an explicit candidate and targets the Production marketplace schema', () => {
-  assert.match(sql, /CANDIDATE ONLY\. Not deployed to Production/i);
+test('Production agency migration is recorded as applied and targets the Production marketplace schema', () => {
+  assert.match(sql, /APPLIED TO PRODUCTION on 2027-01-02/i);
+  assert.match(sql, /20270102072547 \(production_agency_management_0004\)/i);
   assert.match(sql, /to_regclass\('public\.brands'\)/);
   assert.match(sql, /to_regclass\('public\.creators'\)/);
   assert.match(sql, /to_regclass\('public\.campaigns'\)/);
