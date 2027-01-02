@@ -5,11 +5,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 const migrations = [
-  'supabase/migrations/20270102000001_admin_preview_agency_schema.sql',
-  'supabase/migrations/20270102000002_admin_preview_agency_read_rpc.sql',
-  'supabase/migrations/20270102000003_admin_preview_agency_mutation_rpc.sql',
-  'supabase/migrations/20270102000004_admin_preview_agency_relationship_rpc.sql',
-  'supabase/migrations/20270102000005_admin_preview_agency_invitation_document_rpc.sql',
+  'supabase/preview/supabase/migrations/20270101060851_20270102000001_admin_preview_agency_schema.sql',
+  'supabase/preview/supabase/migrations/20270101060926_20270102000002_admin_preview_agency_read_rpc.sql',
+  'supabase/preview/supabase/migrations/20270101061003_20270102000003_admin_preview_agency_mutation_rpc.sql',
+  'supabase/preview/supabase/migrations/20270101061021_20270102000004_admin_preview_agency_relationship_rpc.sql',
+  'supabase/preview/supabase/migrations/20270101061037_20270102000005_admin_preview_agency_invitation_document_rpc.sql',
 ];
 const actor = '11111111-1111-4111-8111-111111111111';
 const owner = '22222222-2222-4222-8222-222222222222';
