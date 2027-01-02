@@ -34,9 +34,9 @@ function isUuid(value: string): boolean {
 }
 
 export function AgencyInvitationAcceptance({ invitationId }: Props) {
-  const [state, setState] = useState<State>("checking");
+  const [state, setState] = useState<State>(() => isUuid(invitationId) ? "checking" : "missing_token");
   const [token, setToken] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => isUuid(invitationId) ? "" : "This invitation link is invalid. Ask the agency owner to send a new invitation.");
   const [agencyId, setAgencyId] = useState("");
   const storageKey = useMemo(() => `yaarlink:agency-invitation:${invitationId}`, [invitationId]);
   const invitationPath = useMemo(() => `/admin/agency-invitation?id=${encodeURIComponent(invitationId)}`, [invitationId]);
@@ -45,11 +45,7 @@ export function AgencyInvitationAcceptance({ invitationId }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!isUuid(invitationId)) {
-      setState("missing_token");
-      setError("This invitation link is invalid. Ask the agency owner to send a new invitation.");
-      return () => { cancelled = true; };
-    }
+    if (!isUuid(invitationId)) return () => { cancelled = true; };
     void (async () => {
       try {
         const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
