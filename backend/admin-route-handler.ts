@@ -493,9 +493,6 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
       return payload(module, await deps.listCollaborations(), { data: { applications_are_proposals: true, deliverables_supported: false, payments_supported: false, separate_deals_supported: false } });
     case "brands": return payload(module, await deps.listBrands());
     case "agencies": {
-      if (context.production) {
-        throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency data was returned.");
-      }
       const agencyId = url.searchParams.get("agencyId");
       if (agencyId) {
         const details = await (deps.getAgencyDetails ?? defaultDependencies.getAgencyDetails)(context, uuidParam(agencyId, "agency ID"));
@@ -610,9 +607,6 @@ async function getModule(context: AdminContext, module: AdminModuleId, url: URL,
 async function mutateModule(context: AdminContext, module: AdminRouteModuleId, body: Record<string, unknown>, deps: AdminRouteDependencies = defaultDependencies): Promise<Record<string, unknown>> {
   const action = textParam(body.action, "action", 60, true);
   if (module === "agencies") {
-    if (context.production) {
-      throw new AdminApiError(503, "agency_schema_not_available", "Agency management is not connected to Production. No agency write was attempted.");
-    }
     const payload = agencyPayload(body);
     if (action === "relationship") {
       const kind = textParam(body.kind, "kind", 20, true);
@@ -628,7 +622,12 @@ async function mutateModule(context: AdminContext, module: AdminRouteModuleId, b
       return { ok: true, message: "Private document metadata registered. The object remains private.", ...result };
     }
     const result = await (deps.mutateAgency ?? defaultDependencies.mutateAgency)(context, { action, payload });
-    return { ok: true, message: agencyMutationMessage(action), ...result };
+    const message = action === "invite" || action === "resend_invitation"
+      ? result.delivery === "sent"
+        ? "The invitation email was sent with a fresh, one-time acceptance link. The raw token was not returned."
+        : "The invitation is saved, but email delivery could not be confirmed. Use Resend invitation to rotate the link and try again."
+      : agencyMutationMessage(action);
+    return { ok: true, message, ...result };
   }
   if (module === "review") {
     const kind = textParam(body.kind, "kind", 20, true);

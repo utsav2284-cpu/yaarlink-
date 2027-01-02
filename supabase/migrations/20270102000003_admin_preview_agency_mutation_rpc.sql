@@ -243,7 +243,7 @@ begin
       if v_token_hash_hex !~ '^[0-9a-fA-F]{64}$' then raise exception 'invalid_invitation_token'; end if;
       v_token_hash := decode(v_token_hash_hex,'hex');
     end if;
-    if v_invited_user_id is null and v_token_hash is null then raise exception 'invitee_auth_user_required'; end if;
+    if v_invited_user_id is null then raise exception 'invitee_auth_user_required'; end if;
     if v_invited_user_id is not null and exists (select 1 from agencies.agency_members where agency_id=v_agency_id and user_id=v_invited_user_id and membership_status='active') then
       raise exception 'duplicate_membership';
     end if;

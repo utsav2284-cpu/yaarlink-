@@ -6,6 +6,19 @@ import { adminAuth, adminSupabase } from "@/lib/admin-supabase";
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 14, padding: 24, maxWidth: 420, margin: "8vh auto" };
 const input: React.CSSProperties = { width: "100%", padding: 11, border: "1px solid #d1d5db", borderRadius: 10, margin: "6px 0 14px", boxSizing: "border-box" };
 
+function safeAgencyInvitationNext(): string | null {
+  const value = new URLSearchParams(window.location.search).get("next");
+  if (!value) return null;
+  try {
+    const url = new URL(value, window.location.origin);
+    return url.origin === window.location.origin && url.pathname === "/admin/agency-invitation" && url.searchParams.has("id")
+      ? `${url.pathname}${url.search}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function AdminLogin() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -32,7 +45,10 @@ export default function AdminLogin() {
       const { error } = await adminAuth().signInWithPassword({ email: email.trim(), password });
       if (error) { setError("Invalid credentials, or this account is not an invited administrator."); return; }
       const { data: aal } = await adminAuth().mfa.getAuthenticatorAssuranceLevel();
-      router.replace(aal?.nextLevel === "aal2" || !aal ? "/admin/mfa" : "/admin");
+      const next = safeAgencyInvitationNext();
+      const needsMfa = !aal || (aal.nextLevel === "aal2" && aal.currentLevel !== "aal2");
+      const mfaUrl = `/admin/mfa${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+      router.replace(needsMfa ? mfaUrl : next ?? "/admin");
     } catch { setError("Admin authentication is not configured in this environment."); } finally { setBusy(false); }
   }
   async function reset() {
