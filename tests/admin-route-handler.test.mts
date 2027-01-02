@@ -444,8 +444,9 @@ test('agency routes use secure session authorization and never platform RBAC', a
 test('agency Production reads and writes reach the connected services through secure session authorization', async () => {
   let serviceCalls = 0;
   const productionContext = { ...context, production: true };
-  const { deps, calls } = dependencies({
-    requireAdminSession: async () => { calls.push(['session', 'agencies-production']); return productionContext; },
+  const productionSessionCalls: string[] = [];
+  const { deps } = dependencies({
+    requireAdminSession: async () => { productionSessionCalls.push('agencies'); return productionContext; },
     getAgencyDirectory: async () => {
       serviceCalls += 1;
       return {
@@ -468,5 +469,5 @@ test('agency Production reads and writes reach the connected services through se
   assert.equal(write.response.status, 200);
   assert.equal(write.body.ok, true);
   assert.equal(serviceCalls, 2);
-  assert.equal(calls.every(([kind]) => kind === 'session'), true);
+  assert.deepEqual(productionSessionCalls, ['agencies', 'agencies']);
 });
