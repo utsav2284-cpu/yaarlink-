@@ -48,7 +48,7 @@ do $$ begin
   if exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname in ('agency_verification_objects_upload','agency_verification_objects_read')
+      and policyname in ('agency_verification_objects_upload','agency_verification_objects_read','agency_verification_objects_delete')
   ) then
     raise exception 'agency_storage_policy_already_exists';
   end if;
@@ -1215,7 +1215,7 @@ begin
       if v_token_hash_hex !~ '^[0-9a-fA-F]{64}$' then raise exception 'invalid_invitation_token'; end if;
       v_token_hash := decode(v_token_hash_hex,'hex');
     end if;
-    if v_invited_user_id is null and v_token_hash is null then raise exception 'invitee_auth_user_required'; end if;
+    if v_invited_user_id is null then raise exception 'invitee_auth_user_required'; end if;
     if v_invited_user_id is not null and exists (select 1 from agencies.agency_members where agency_id=v_agency_id and user_id=v_invited_user_id and membership_status='active') then
       raise exception 'duplicate_membership';
     end if;
@@ -1764,7 +1764,7 @@ declare
   v_folder text;
   v_agency_id uuid;
 begin
-  if auth.uid() is null or p_permission not in ('agency.documents.read','agency.documents.write') then
+  if auth.uid() is null or p_permission not in ('agency.documents.read','agency.documents.write','agency.documents.cleanup') then
     return false;
   end if;
   if p_object_name is null
@@ -1780,10 +1780,18 @@ begin
   end;
   return agencies.has_secure_session()
     and (
-      agencies.has_agency_permission(v_agency_id,p_permission)
-      or (p_permission='agency.documents.read' and admin.has_permission('agencies.documents.read'))
-      or (p_permission='agency.documents.write' and admin.has_permission('agencies.documents.manage'))
+      (p_permission='agency.documents.read' and (
+        agencies.has_agency_permission(v_agency_id,'agency.documents.read')
+        or admin.has_permission('agencies.documents.read')
+      ))
+      or (p_permission in ('agency.documents.write','agency.documents.cleanup') and (
+        agencies.has_agency_permission(v_agency_id,'agency.documents.write')
+        or admin.has_permission('agencies.documents.manage')
+      ))
     )
+    and (p_permission <> 'agency.documents.cleanup' or not exists (
+      select 1 from agencies.agency_documents d where d.object_path=p_object_name
+    ))
     and exists (
       select 1 from agencies.agencies a
       where a.id=v_agency_id and a.account_status='active'
@@ -1803,6 +1811,16 @@ on storage.objects for select to authenticated
 using (
   bucket_id='agency-verification'
   and public.production_admin_agency_storage_allowed(name,'agency.documents.read')
+);
+
+-- A just-uploaded object may be cleaned up if metadata registration fails.
+-- Only its uploader can delete it, and registered evidence cannot be removed.
+create policy agency_verification_objects_delete
+on storage.objects for delete to authenticated
+using (
+  bucket_id='agency-verification'
+  and public.production_admin_agency_storage_allowed(name,'agency.documents.cleanup')
+  and (owner=auth.uid() or owner_id=auth.uid()::text)
 );
 
 
