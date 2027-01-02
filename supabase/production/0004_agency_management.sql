@@ -18,6 +18,7 @@ do $$ begin
     raise exception 'production_marketplace_schema_required';
   end if;
   if to_regprocedure('admin.has_permission(text)') is null
+     or to_regprocedure('admin.has_aal2()') is null
      or to_regprocedure('admin.has_verified_totp_factor()') is null
      or to_regprocedure('admin.session_is_current()') is null then
     raise exception 'production_admin_rbac_required';
@@ -25,7 +26,8 @@ do $$ begin
   if to_regclass('admin.admin_roles') is null
      or to_regclass('admin.admin_permissions') is null
      or to_regclass('admin.role_permissions') is null
-     or to_regclass('admin.admin_role_assignments') is null then
+     or to_regclass('admin.admin_role_assignments') is null
+     or to_regclass('admin.admin_session_registry') is null then
     raise exception 'production_admin_rbac_tables_required';
   end if;
   if (select count(*) from admin.admin_roles where key in ('super_admin','admin','moderator','support','auditor')) <> 5 then
@@ -456,18 +458,15 @@ on conflict do nothing;
 -- revoked from API roles; only the reviewed admin RPC entry points are granted
 -- execute in the following migration.
 create or replace function agencies.has_secure_session() returns boolean
-language sql stable security definer set search_path='' as $$
+language sql stable security definer set search_path='' as $
+  -- Match the live Production admin session model exactly. In particular,
+  -- admin.session_is_current() rejects sessions explicitly revoked in the
+  -- admin session registry; Auth token expiry alone is not sufficient.
   select auth.uid() is not null
-    and coalesce(auth.jwt()->>'aal','aal1') = 'aal2'
+    and admin.has_aal2()
     and admin.has_verified_totp_factor()
-    and exists (
-      select 1 from auth.sessions s
-      where s.user_id = auth.uid()
-        and s.id = nullif(auth.jwt()->>'session_id','')::uuid
-        and s.aal = 'aal2'
-        and s.not_after > now()
-    );
-$$;
+    and admin.session_is_current();
+$;
 
 -- Narrow secure-session predicate for the HTTP composition layer. It does not
 -- grant a platform role or prove membership in any particular agency; the
