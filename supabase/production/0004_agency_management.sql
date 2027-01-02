@@ -1,13 +1,13 @@
 -- CANDIDATE ONLY. Not deployed to Production.
 -- Production migration 0004: Agency Management backend.
--- Adapted from the isolated Preview agency implementation. Apply only after
--- isolated replay, code review, postflight checks and an explicit deployment approval.
+-- Ported from the separately tested Preview agency implementation. Apply only
+-- after isolated replay, code review, postflight checks and explicit approval.
 -- Existing public marketplace records are referenced by FK; none are copied,
 -- modified or automatically assigned to an agency.
 
 -- Production Agency Management schema.
--- Target: Supabase Production qwngmsedyepghskoagaj. Never apply to Production
--- dqhxgwzjwzvpqiilteld. This migration creates no users, agencies, members,
+-- Target: Supabase Production dqhxgwzjwzvpqiilteld. Do not apply to Preview
+-- qwngmsedyepghskoagaj. This migration creates no users, agencies, members,
 -- marketplace relationships, tokens, documents, or other business records.
 
 do $$ begin
