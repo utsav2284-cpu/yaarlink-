@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { adminAuth, adminRpc } from "@/lib/admin-supabase";
 
 type Props = { invitationId: string };
 type State = "checking" | "missing_token" | "signed_out" | "mfa_required" | "ready" | "accepting" | "accepted" | "error";
 
-const card: React.CSSProperties = {
+const card: CSSProperties = {
   width: "min(100%, 520px)",
   margin: "8vh auto",
   padding: 28,
@@ -17,7 +17,7 @@ const card: React.CSSProperties = {
   fontFamily: "system-ui,sans-serif",
   color: "#111827",
 };
-const button: React.CSSProperties = {
+const button: CSSProperties = {
   display: "inline-block",
   padding: "12px 18px",
   borderRadius: 10,
