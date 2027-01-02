@@ -7,8 +7,8 @@
 
 -- Production Agency Management schema.
 -- Target: Supabase Production dqhxgwzjwzvpqiilteld. Do not apply to Preview
--- qwngmsedyepghskoagaj. This migration creates no users, agencies, members,
--- marketplace relationships, tokens, documents, or other business records.
+-- qwngmsedyepghskoagaj. This migration creates schema objects only; it does
+-- not create agency, user, membership, relationship, token or document records.
 
 do $$ begin
   if to_regclass('public.brands') is null
@@ -1711,7 +1711,7 @@ notify pgrst, 'reload schema';
 -- Storage remains private. Object paths are exactly <agency UUID>/<filename>.
 -- The helper exposes only a boolean authorization decision; it does not expose
 -- agency rows or document metadata. AAL2, current Auth session and agency
--- membership are rechecked for every file operation.
+-- membership or explicit platform document permission are rechecked for every file operation.
 create or replace function public.production_admin_agency_storage_allowed(
   p_object_name text,
   p_permission text
@@ -1736,7 +1736,11 @@ begin
     return false;
   end;
   return agencies.has_secure_session()
-    and agencies.has_agency_permission(v_agency_id,p_permission)
+    and (
+      agencies.has_agency_permission(v_agency_id,p_permission)
+      or (p_permission='agency.documents.read' and admin.has_permission('agencies.documents.read'))
+      or (p_permission='agency.documents.write' and admin.has_permission('agencies.documents.manage'))
+    )
     and exists (
       select 1 from agencies.agencies a
       where a.id=v_agency_id and a.account_status='active'
