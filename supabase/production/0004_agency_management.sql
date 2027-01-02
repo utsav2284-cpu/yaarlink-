@@ -34,7 +34,7 @@ do $$ begin
   if to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null then
     raise exception 'production_storage_required';
   end if;
-  if to_regclass('agencies.agencies') is not null then
+  if to_regnamespace('agencies') is not null then
     raise exception 'agency_schema_already_installed';
   end if;
   if exists (select 1 from storage.buckets where id='agency-verification') then
@@ -50,9 +50,9 @@ do $$ begin
      or to_regprocedure('public.production_admin_agency_storage_allowed(text,text)') is not null then
     raise exception 'production_agency_rpc_already_exists';
   end if;
-end $;
+end $$;
 
-create schema if not exists agencies;
+create schema agencies;
 create extension if not exists pgcrypto;
 
 create table agencies.agencies (
